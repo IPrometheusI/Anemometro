@@ -1,0 +1,447 @@
+* Modelos de la v2 del anemómetro (ngspice 47 con XSPICE)
+* Valores típicos de las hojas de datos; los extremos se barren desde validar.py con .param
+.param bop=4.5 brp=4.5 ihall=4.8m rds4553=100 vthr=0.6667 vtrg=0.3333
+
+* ---------- LED de los displays ARK (SP420561N) ----------
+* Curva I-V de la hoja de datos: 1,78 V a 1 mA, 1,98 V a 10 mA, 2,0 V típ. a 20 mA
+.model LEDR D(IS=3.6e-15 N=2.6 RS=5 CJO=20p)
+
+* ---------- Diodos ----------
+.model DSCH D(IS=1u N=1.05 RS=0.15 CJO=110p BV=40)
+.subckt B5819W a k
+D1 a k DSCH
+.ends
+
+* ---------- MMBT3906 ----------
+.model Q3906 PNP(IS=1.41f XTI=3 EG=1.11 VAF=18.7 BF=180.7 NE=1.5 ISE=0 IKF=80m XTB=1.5 BR=4.977 NC=2 ISC=0 IKR=0 RC=2.5 CJC=9.728p MJC=0.5776 VJC=0.75 FC=0.5 CJE=8.063p MJE=0.3677 VJE=0.75 TR=33.42n TF=179.3p RB=10)
+.subckt MMBT3906 b e c
+Q1 c b e Q3906
+.ends
+
+* ---------- AO3401A (canal P: G, S, D) ----------
+* Umbral -0,9 V; 60 mohm con -4,5 V; 645 pF de entrada y 80 pF de Miller
+.model MP3401 PMOS(LEVEL=1 VTO=-0.9 KP=4.6 LAMBDA=0.01 RD=5m RS=5m CGSO=0 CGDO=0)
+.subckt AO3401A g s d
+M1 d g s s MP3401 W=1u L=1u
+Cgs g s 565p
+Cgd g d 80p
+Rds d s 100meg
+.ends
+
+* ---------- MCP1703-5002 (Microchip DS22049) ----------
+* 5 V, reposo 2 uA, caída 330 mV típ. a 250 mA (1,3 ohm)
+.subckt MCP1703-50 gnd vin vout
+Bo x gnd V=max(min({vldo},V(vin,gnd)-0.005),0)
+Vs x y 0
+Ro y vout 1.3
+Bq vin gnd I=2u+max(I(Vs),0)
+.ends
+
+* ---------- TLC555 (TI SLFS043) ----------
+* Umbrales de 1/3 y 2/3 de VDD; salida: 30 ohm en bajo y 200 ohm en alto; descarga: 60 ohm; 235 uA
+.subckt TLC555 gnd trig out reset cont thres disch vdd
+Ra vdd cont 100k
+Rb cont m 100k
+Rc m gnd 100k
+Bs 0 s I=(V(reset,gnd)<1 ? 0 : (V(trig,gnd)<{vtrg}*1.5*V(cont,gnd) ? 1 : (V(thres,gnd)>{vthr}*1.5*V(cont,gnd) ? 0 : (V(s)>0.5 ? 1 : 0))))
+Rs s 0 1
+Cs s 0 100n
+Bo out gnd I=V(out,gnd)*(1-V(s))/30-V(vdd,out)*V(s)/200
+Bd disch gnd I=V(s)<0.5 ? V(disch,gnd)/60 : 0
+Bq vdd gnd I=235u*min(V(vdd,gnd)/5,1.5)+max(V(vdd,out),0)*V(s)/200
+* Solo para la precisión del cálculo: dos osciladores digitales sin carga obligan a ngspice a usar
+* pasos cortos durante la descarga (0,5 us) y en los 40 us que siguen al flanco de subida (50 ns)
+Btr tr 0 V=time>1u ? 1 : 0
+Aad [s tr] [ds dt] AD
+Ainv ds dn DINV
+Ar1 [dn dt r1] r1 ANILLO1
+Ary ds dy RETARDO
+Arn dy dyn DINV
+Ar2 [ds dyn dt r2] r2 ANILLO2
+Ada [r1 r2] [p1 p2] DA
+Rp1 p1 0 1meg
+Rp2 p2 0 1meg
+.ends
+.model ANILLO1 d_nand(rise_delay=0.5u fall_delay=0.5u)
+.model ANILLO2 d_nand(rise_delay=50n fall_delay=50n)
+.model RETARDO d_buffer(rise_delay=40u fall_delay=1u)
+
+* ---------- Sensor Hall con encapsulado de transistor (TO-92S) ----------
+* b = campo en mT, positivo si el polo sur mira la cara con la marca. Patas: 1 = +5 V, 2 = GND, 3 = salida.
+* Colector abierto: conduce si b > bop y suelta si b < -brp.
+* SS41F y similares (con memoria): 4,5 mT típ. y 15 mT máx. A3144 (sin memoria): brp negativo, p. ej. bop=16 brp=-5
+.subckt HALL vcc gnd out b
+Bs 0 s I=(V(s)>0 ? (V(b)>-({brp}) ? 1 : -1) : (V(b)>{bop} ? 1 : -1))
+Rs s 0 1
+Cs s 0 1u
+Bo out gnd I=V(s)>0 ? V(out,gnd)/20 : V(out,gnd)/500k
+Bq vcc gnd I={ihall}*min(V(vcc,gnd)/4,1)
+.ends
+
+* ---------- 74HC139, 74HC11 y 74HC08 (TI) ----------
+* Salida: 42 ohm en bajo (0,17 V a 4 mA) y 50 ohm en alto
+.subckt HCOUT n out gnd vdd
+Rn n m 1k
+Cn m 0 12p
+Bo out gnd I=V(out,gnd)*V(m)/{rolhc}-V(vdd,out)*(1-V(m))/50
+Bq vdd gnd I=V(vdd,out)*(1-V(m))/50
+.ends
+.param rolhc=42 ibar=5u vldo=5
+.subckt HC139M g a b y0 y1 y2 y3 gnd vdd
+Bg gg 0 V=V(g,gnd)<0.5*V(vdd,gnd) ? 1 : 0
+Ba aa 0 V=V(a,gnd)>0.5*V(vdd,gnd) ? 1 : 0
+Bb bb 0 V=V(b,gnd)>0.5*V(vdd,gnd) ? 1 : 0
+B0 n0 0 V=V(gg)*(1-V(aa))*(1-V(bb))
+B1 n1 0 V=V(gg)*V(aa)*(1-V(bb))
+B2 n2 0 V=V(gg)*(1-V(aa))*V(bb)
+B3 n3 0 V=V(gg)*V(aa)*V(bb)
+X0 n0 y0 gnd vdd HCOUT
+X1 n1 y1 gnd vdd HCOUT
+X2 n2 y2 gnd vdd HCOUT
+X3 n3 y3 gnd vdd HCOUT
+.ends
+.subckt SN74HC139 g1 a1 b1 y10 y11 y12 y13 gnd y23 y22 y21 y20 b2 a2 g2 vdd
+X1 g1 a1 b1 y10 y11 y12 y13 gnd vdd HC139M
+X2 g2 a2 b2 y20 y21 y22 y23 gnd vdd HC139M
+.ends
+
+* Compuerta AND: transición gradual alrededor de la mitad de la alimentación y unos 12 ns de retardo
+.subckt HCAND a b c y gnd vdd
+Bz z 0 V=1-1/((1+exp(-30*(V(a,gnd)-0.5*V(vdd,gnd))))*(1+exp(-30*(V(b,gnd)-0.5*V(vdd,gnd))))*(1+exp(-30*(V(c,gnd)-0.5*V(vdd,gnd)))))
+X1 z y gnd vdd HCOUT
+.ends
+.subckt SN74HC11 a1 b1 a2 b2 c2 y2 gnd y3 a3 b3 c3 y1 c1 vdd
+X1 a1 b1 c1 y1 gnd vdd HCAND
+X2 a2 b2 c2 y2 gnd vdd HCAND
+X3 a3 b3 c3 y3 gnd vdd HCAND
+.ends
+.subckt SN74HC08 a1 b1 y1 a2 b2 y2 gnd y3 a3 b3 y4 a4 b4 vdd
+X1 a1 b1 b1 y1 gnd vdd HCAND
+X2 a2 b2 b2 y2 gnd vdd HCAND
+X3 a3 b3 b3 y3 gnd vdd HCAND
+X4 a4 b4 b4 y4 gnd vdd HCAND
+.ends
+
+* ---------- Puentes digitales ----------
+.model AD adc_bridge(in_low=0.499 in_high=0.501 rise_delay=100n fall_delay=100n)
+.model DA dac_bridge(out_low=0 out_high=1 t_rise=50n t_fall=50n)
+.model DINV d_inverter(rise_delay=20n fall_delay=20n)
+
+* ---------- CD4511B (TI SCHS072) ----------
+* Salida en alto: VDD - 0,6 V - 30 ohm*I (4,25 V a 5 mA y 4,10 V a 10 mA con 5 V). Códigos > 9: apagado
+.model L4A d_lut(rise_delay=500n fall_delay=500n table_values="1011010111000000")
+.model L4B d_lut(rise_delay=500n fall_delay=500n table_values="1111100111000000")
+.model L4C d_lut(rise_delay=500n fall_delay=500n table_values="1101111111000000")
+.model L4D d_lut(rise_delay=500n fall_delay=500n table_values="1011011010000000")
+.model L4E d_lut(rise_delay=500n fall_delay=500n table_values="1010001010000000")
+.model L4F d_lut(rise_delay=500n fall_delay=500n table_values="1000111011000000")
+.model L4G d_lut(rise_delay=500n fall_delay=500n table_values="0011111011000000")
+.subckt SEG511 d out gnd vdd
+Ad [d] [n] DA
+Bo out gnd I=V(n)>0.5 ? -max(V(vdd,out)-0.6,0)/30 : V(out,gnd)/400
+Bq vdd gnd I=V(n)>0.5 ? max(V(vdd,out)-0.6,0)/30 : 0
+.ends
+* Se usa con LT y BL en alto y LE en bajo (transparente), como en la placa
+.subckt CD4511 b c lt bl le d a gnd e dd cc bb aa g f vdd
+Ba an 0 V=V(a,gnd)/max(V(vdd,gnd),0.1)
+Bb bn 0 V=V(b,gnd)/max(V(vdd,gnd),0.1)
+Bc cn 0 V=V(c,gnd)/max(V(vdd,gnd),0.1)
+Bd dn 0 V=V(d,gnd)/max(V(vdd,gnd),0.1)
+Aad [an bn cn dn] [i0 i1 i2 i3] AD
+AA [i0 i1 i2 i3] sa L4A
+AB [i0 i1 i2 i3] sb L4B
+AC [i0 i1 i2 i3] sc L4C
+ADd [i0 i1 i2 i3] sd L4D
+AE [i0 i1 i2 i3] se L4E
+AF [i0 i1 i2 i3] sf L4F
+AG [i0 i1 i2 i3] sg L4G
+Xa sa aa gnd vdd SEG511
+Xb sb bb gnd vdd SEG511
+Xc sc cc gnd vdd SEG511
+Xd sd dd gnd vdd SEG511
+Xe se e gnd vdd SEG511
+Xf sf f gnd vdd SEG511
+Xg sg g gnd vdd SEG511
+Rlt lt gnd 100meg
+Rbl bl gnd 100meg
+Rle le gnd 100meg
+.ends
+
+* ---------- XD4553 / MC14553B (contador BCD de tres dígitos con latch y multiplexor) ----------
+* Cuenta en el flanco de bajada; LE bajo = transparente; MR alto = cero y dígitos apagados.
+* Barrido: 1,5/C (uF) Hz a 5 V. Selectores activos en bajo: 100 ohm en bajo y 450 ohm en alto
+.model FFC d_dff(clk_delay=300n set_delay=100n reset_delay=300n ic=0)
+.model FFL d_dlatch(data_delay=100n enable_delay=100n set_delay=100n reset_delay=100n ic=0)
+.model N0 d_lut(rise_delay=20n fall_delay=20n table_values="01010101010000001010101010000000")
+.model N1 d_lut(rise_delay=20n fall_delay=20n table_values="00110011000000000110011000000000")
+.model N2 d_lut(rise_delay=20n fall_delay=20n table_values="00001111000000000001111000000000")
+.model N3 d_lut(rise_delay=20n fall_delay=20n table_values="00000000110000000000000110000000")
+.model NC d_lut(rise_delay=20n fall_delay=20n table_values="00000000000000000000000001000000")
+.model DPU d_pullup(load=1p)
+.model DPD d_pulldown(load=1p)
+.subckt BCD ck en r z co q0 q1 q2 q3
+AN0 [q0 q1 q2 q3 en] d0 N0
+AN1 [q0 q1 q2 q3 en] d1 N1
+AN2 [q0 q1 q2 q3 en] d2 N2
+AN3 [q0 q1 q2 q3 en] d3 N3
+ANC [q0 q1 q2 q3 en] co NC
+AF0 d0 ck z r q0 nq0 FFC
+AF1 d1 ck z r q1 nq1 FFC
+AF2 d2 ck z r q2 nq2 FFC
+AF3 d3 ck z r q3 nq3 FFC
+.ends
+* Multiplexor: q = d1*s1 + d2*s2 + d3*s3
+.model MXQ d_lut(rise_delay=200n fall_delay=200n table_values="0000000001010101001100110111011100001111010111110011111101111111")
+.model SN0 d_lut(rise_delay=20n fall_delay=20n table_values="1000")
+.model SN1 d_lut(rise_delay=20n fall_delay=20n table_values="0100")
+.model SN2 d_lut(rise_delay=20n fall_delay=20n table_values="0010")
+.subckt CMOSO d out gnd vdd rl=100 rh=450
+Ad [d] [n] DA
+Bo out gnd I=V(out,gnd)*(1-V(n))/{rl}-V(vdd,out)*V(n)/{rh}
+Bq vdd gnd I=max(V(vdd,out),0)*V(n)/{rh}
+.ends
+.subckt XD4553 ds2 ds1 c1b c1a q3 q2 q1 gnd q0 le dis clk mr of ds3 vdd
+Bk kn 0 V=V(clk,gnd)/max(V(vdd,gnd),0.1)
+* 5 pF por entrada (hoja de datos)
+Cmr mr gnd 5p
+Cle le gnd 5p
+Bl ln 0 V=V(le,gnd)/max(V(vdd,gnd),0.1)
+Bi in 0 V=V(dis,gnd)/max(V(vdd,gnd),0.1)
+Bm mn 0 V=V(mr,gnd)/max(V(vdd,gnd),0.1)
+Aad [kn ln in mn] [dk dl di dr] AD
+Az z DPD
+Au u DPU
+* reloj: flanco de bajada con DIS en bajo
+Ak1 [dk di] ck0 KOR
+.model KOR d_nor(rise_delay=100n fall_delay=100n)
+Ake dl tr DINV
+X1 ck0 u dr z c1 a0 a1 a2 a3 BCD
+X2 ck0 c1 dr z c2 b0 b1 b2 b3 BCD
+X3 ck0 c2 dr z c3 e0 e1 e2 e3 BCD
+Aof [c3] dof BUFV
+.model BUFV d_lut(rise_delay=100n fall_delay=100n table_values="01")
+AL0 a0 tr z z la0 nla0 FFL
+AL1 a1 tr z z la1 nla1 FFL
+AL2 a2 tr z z la2 nla2 FFL
+AL3 a3 tr z z la3 nla3 FFL
+AM0 b0 tr z z lb0 nlb0 FFL
+AM1 b1 tr z z lb1 nlb1 FFL
+AM2 b2 tr z z lb2 nlb2 FFL
+AM3 b3 tr z z lb3 nlb3 FFL
+AP0 e0 tr z z lc0 nlc0 FFL
+AP1 e1 tr z z lc1 nlc1 FFL
+AP2 e2 tr z z lc2 nlc2 FFL
+AP3 e3 tr z z lc3 nlc3 FFL
+* oscilador de barrido con el condensador entre C1A y C1B
+Rcb c1b gnd 100
+Bosc c1a gnd I=V(mr,gnd)>0.5*V(vdd,gnd) ? 0 : -{ibar}*V(so)
+Bso 0 so I=(V(c1a,c1b)>0.6667*V(vdd,gnd) ? -1 : (V(c1a,c1b)<0.3333*V(vdd,gnd) ? 1 : (V(so)>0 ? 1 : -1)))
+Rso so 0 1
+Cso so 0 1u
+Rcl c1a gnd 1g
+Bsn sn 0 V=V(so)>0 ? 1 : 0
+Asc [sn] [sck] AD
+* dígito activo: 0 -> 1 -> 2 -> 0
+ASN0 [w0 w1] dw0 SN0
+ASN1 [w0 w1] dw1 SN1
+AW0 dw0 sck z dr w0 nw0 FFC
+AW1 dw1 sck z dr w1 nw1 FFC
+AS1 [w0 w1] s1 SN0
+AS2 [w0 w1] s2 SN1
+AS3 [w0 w1] s3 SN2
+AX0 [la0 lb0 lc0 s1 s2 s3] x0 MXQ
+AX1 [la1 lb1 lc1 s1 s2 s3] x1 MXQ
+AX2 [la2 lb2 lc2 s1 s2 s3] x2 MXQ
+AX3 [la3 lb3 lc3 s1 s2 s3] x3 MXQ
+AD1 [s1 dr] n1 SELN
+AD2 [s2 dr] n2 SELN
+AD3 [s3 dr] n3 SELN
+.model SELN d_lut(rise_delay=200n fall_delay=200n table_values="1011")
+XQ0 x0 q0 gnd vdd CMOSO
+XQ1 x1 q1 gnd vdd CMOSO
+XQ2 x2 q2 gnd vdd CMOSO
+XQ3 x3 q3 gnd vdd CMOSO
+XD1 n1 ds1 gnd vdd CMOSO rl={rds4553}
+XD2 n2 ds2 gnd vdd CMOSO rl={rds4553}
+XD3 n3 ds3 gnd vdd CMOSO rl={rds4553}
+XOF dof of gnd vdd CMOSO
+* cuenta retenida en analógico, solo para medirla
+Ame [la0 la1 la2 la3 lb0 lb1 lb2 lb3 lc0 lc1 lc2 lc3] [ma0 ma1 ma2 ma3 mb0 mb1 mb2 mb3 mc0 mc1 mc2 mc3] DA
+Bn cuenta 0 V=V(ma0)+2*V(ma1)+4*V(ma2)+8*V(ma3)+10*(V(mb0)+2*V(mb1)+4*V(mb2)+8*V(mb3))+100*(V(mc0)+2*V(mc1)+4*V(mc2)+8*V(mc3))
+.ends
+
+* ---------- Displays, arreglos de resistencias, interruptor y potenciómetro ----------
+* Cada LED lleva una fuente de 0 V en serie para medir su corriente
+* SP420561N: tres dígitos de cátodo común (1 = izquierda, 3 = derecha)
+.subckt SP420561N e d dp c g nc b dig3 dig2 f a dig1
+Da1 a xa1 LEDR
+Va1 xa1 dig1 0
+Db1 b xb1 LEDR
+Vb1 xb1 dig1 0
+Dc1 c xc1 LEDR
+Vc1 xc1 dig1 0
+Dd1 d xd1 LEDR
+Vd1 xd1 dig1 0
+De1 e xe1 LEDR
+Ve1 xe1 dig1 0
+Df1 f xf1 LEDR
+Vf1 xf1 dig1 0
+Dg1 g xg1 LEDR
+Vg1 xg1 dig1 0
+Ddp1 dp xdp1 LEDR
+Vdp1 xdp1 dig1 0
+Da2 a xa2 LEDR
+Va2 xa2 dig2 0
+Db2 b xb2 LEDR
+Vb2 xb2 dig2 0
+Dc2 c xc2 LEDR
+Vc2 xc2 dig2 0
+Dd2 d xd2 LEDR
+Vd2 xd2 dig2 0
+De2 e xe2 LEDR
+Ve2 xe2 dig2 0
+Df2 f xf2 LEDR
+Vf2 xf2 dig2 0
+Dg2 g xg2 LEDR
+Vg2 xg2 dig2 0
+Ddp2 dp xdp2 LEDR
+Vdp2 xdp2 dig2 0
+Da3 a xa3 LEDR
+Va3 xa3 dig3 0
+Db3 b xb3 LEDR
+Vb3 xb3 dig3 0
+Dc3 c xc3 LEDR
+Vc3 xc3 dig3 0
+Dd3 d xd3 LEDR
+Vd3 xd3 dig3 0
+De3 e xe3 LEDR
+Ve3 xe3 dig3 0
+Df3 f xf3 LEDR
+Vf3 xf3 dig3 0
+Dg3 g xg3 LEDR
+Vg3 xg3 dig3 0
+Ddp3 dp xdp3 LEDR
+Vdp3 xdp3 dig3 0
+Rnc nc 0 1g
+.ends
+* FJ3291BH: dos letras de 16 segmentos de ánodo común (1 = izquierda). 1,65 V a 1 mA y 1,86 V a 20 mA
+.model LEDF D(IS=1.4e-17 N=2 RS=3 CJO=20p)
+.subckt FJ3291BH f t s com1 dp g r d e com2 b n a nc h p c m l o
+Va1 com1 xa1 0
+Da1 xa1 a LEDF
+Vb1 com1 xb1 0
+Db1 xb1 b LEDF
+Vc1 com1 xc1 0
+Dc1 xc1 c LEDF
+Vd1 com1 xd1 0
+Dd1 xd1 d LEDF
+Ve1 com1 xe1 0
+De1 xe1 e LEDF
+Vf1 com1 xf1 0
+Df1 xf1 f LEDF
+Vg1 com1 xg1 0
+Dg1 xg1 g LEDF
+Vh1 com1 xh1 0
+Dh1 xh1 h LEDF
+Vl1 com1 xl1 0
+Dl1 xl1 l LEDF
+Vm1 com1 xm1 0
+Dm1 xm1 m LEDF
+Vn1 com1 xn1 0
+Dn1 xn1 n LEDF
+Vo1 com1 xo1 0
+Do1 xo1 o LEDF
+Vp1 com1 xp1 0
+Dp1 xp1 p LEDF
+Vr1 com1 xr1 0
+Dr1 xr1 r LEDF
+Vs1 com1 xs1 0
+Ds1 xs1 s LEDF
+Vt1 com1 xt1 0
+Dt1 xt1 t LEDF
+Vdp1 com1 xdp1 0
+Ddp1 xdp1 dp LEDF
+Va2 com2 xa2 0
+Da2 xa2 a LEDF
+Vb2 com2 xb2 0
+Db2 xb2 b LEDF
+Vc2 com2 xc2 0
+Dc2 xc2 c LEDF
+Vd2 com2 xd2 0
+Dd2 xd2 d LEDF
+Ve2 com2 xe2 0
+De2 xe2 e LEDF
+Vf2 com2 xf2 0
+Df2 xf2 f LEDF
+Vg2 com2 xg2 0
+Dg2 xg2 g LEDF
+Vh2 com2 xh2 0
+Dh2 xh2 h LEDF
+Vl2 com2 xl2 0
+Dl2 xl2 l LEDF
+Vm2 com2 xm2 0
+Dm2 xm2 m LEDF
+Vn2 com2 xn2 0
+Dn2 xn2 n LEDF
+Vo2 com2 xo2 0
+Do2 xo2 o LEDF
+Vp2 com2 xp2 0
+Dp2 xp2 p LEDF
+Vr2 com2 xr2 0
+Dr2 xr2 r LEDF
+Vs2 com2 xs2 0
+Ds2 xs2 s LEDF
+Vt2 com2 xt2 0
+Dt2 xt2 t LEDF
+Vdp2 com2 xdp2 0
+Ddp2 xdp2 dp LEDF
+Rm m 0 1g
+Rn n 0 1g
+Rs s 0 1g
+Rt t 0 1g
+Rdp dp 0 1g
+Rnc nc 0 1g
+Rc1 com1 0 1g
+Rc2 com2 0 1g
+.ends
+.subckt RN_330 1 2 3 4 5 6 7 8
+R1 1 8 330
+R2 2 7 330
+R3 3 6 330
+R4 4 5 330
+Ra 1 0 1g
+Rb 2 0 1g
+Rc 3 0 1g
+Rd 4 0 1g
+.ends
+.subckt RN_680 1 2 3 4 5 6 7 8
+R1 1 8 680
+R2 2 7 680
+R3 3 6 680
+R4 4 5 680
+Ra 1 0 1g
+Rb 2 0 1g
+Rc 3 0 1g
+Rd 4 0 1g
+.ends
+.subckt RN_10k 1 2 3 4 5 6 7 8
+R1 1 8 10k
+R2 2 7 10k
+R3 3 6 10k
+R4 4 5 10k
+Ra 1 0 1g
+Rb 2 0 1g
+Rc 3 0 1g
+Rd 4 0 1g
+.ends
+.subckt SPDT p1 com p3
+R1 com p1 {on ? 0.03 : 250meg}
+R3 com p3 {on ? 250meg : 0.03}
+.ends
+.param on=1
+* 3296W: R entre 1 y el cursor (2) crece al girar en sentido horario
+.subckt POT2M p1 w p3
+R1 p1 w {max(rpot*giro,10)}
+R3 w p3 {max(rpot*(1-giro),10)}
+.ends
+.param rpot=2meg giro=0.3

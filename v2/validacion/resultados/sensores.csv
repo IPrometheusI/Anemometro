@@ -1,0 +1,17 @@
+ABCD,muestra
+0000,NO
+1000,N
+0100,N
+1100,NE
+0010,O
+1010,(apagado)
+0110,(apagado)
+1110,E
+0001,O
+1001,(apagado)
+0101,(apagado)
+1101,E
+0011,SO
+1011,S
+0111,S
+1111,SE

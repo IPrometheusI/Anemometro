@@ -1,0 +1,52 @@
+# Archivos locales de macOS y Windows
+.DS_Store
+._*
+Thumbs.db
+desktop.ini
+
+# Auxiliares de LaTeX
+*.aux
+*.bbl
+*.blg
+*.log
+*.out
+*.synctex.gz
+/v1/paper/out.txt
+/v2/paper/out.txt
+
+# KiCad: archivos locales y respaldos
+*.kicad_prl
+*-backups/
+.mcp-backups/
+.history/
+_autosave-*
+*.kicad_*-bak
+fp-info-cache
+*.lck
+
+# Proteus: posición de ventanas y autoguardados de cada computadora.
+# Los autoguardados de v1/Archivo sí se versionan: son parte del historial.
+*.workspace
+*\[Autosaved\].pdsprj
+!/v1/Archivo/**/*\[Autosaved\].pdsprj
+
+# SolidWorks: temporales de archivos abiertos
+~$*
+
+# Material de terceros sin licencia para redistribuirlo: solo en la copia local.
+# El ensamble con Arduino usa las piezas de Anemo_NET.
+/v1/Documentación/Proyecto 3.pdf
+/v1/Diseños finales/3D/Anemo_NET/
+/v1/Archivo/3D (ensamble con Arduino)/
+
+# Cachés locales de Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Salidas interactivas y de depuración de SPICE
+*.raw
+*.prn
+
+# Configuración local de Claude Code
+.claude/settings.local.json

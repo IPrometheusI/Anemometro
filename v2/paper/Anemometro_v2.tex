@@ -1,0 +1,636 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish,es-tabla,es-noshorthands,es-lcroman]{babel}
+\usepackage{amsmath,amssymb,graphicx,booktabs,tabularx,array,microtype,cite}
+\usepackage{siunitx}
+\sisetup{output-decimal-marker={,},per-mode=symbol,group-minimum-digits=5,group-separator={\,},retain-explicit-plus,range-phrase={ a }}
+\usepackage[american]{circuitikz}
+\usetikzlibrary{positioning,arrows.meta,calc}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17,/pgf/number format/use comma,/pgf/number format/1000 sep={},
+  every axis/.append style={font=\footnotesize,line width=0.5pt,grid=major,
+  grid style={gray!25,line width=0.3pt},tick align=outside,tick pos=left,
+  legend style={font=\scriptsize,draw=gray!50,fill=white,cells={anchor=west}}}}
+\definecolor{azul}{RGB}{31,94,168}
+\definecolor{naranja}{RGB}{208,92,20}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={Anemómetro con veleta sin microcontrolador en una sola placa},
+  pdfauthor={Maickol A. Fernández Obando, Yerbis Vargas Morales}}
+\newcommand{\negado}[1]{\overline{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\marca}[3]{\node[circle,draw=white,line width=0.6pt,fill=naranja,text=white,font=\sffamily\bfseries\scriptsize,inner sep=0pt,minimum size=3.6mm] at (#1,#2) {#3};}
+
+% segmentos de un display de 16, con los nombres del FJ3291BH: \digito{x}{lista de segmentos encendidos}
+\newcommand{\segm}[3]{\expandafter\def\csname sg#1\endcsname{(#2) -- (#3)}}
+\segm{a}{0.07,1.8}{0.45,1.8}\segm{b}{0.55,1.8}{0.93,1.8}\segm{c}{1,1.72}{1,0.98}\segm{d}{1,0.82}{1,0.08}
+\segm{e}{0.55,0}{0.93,0}\segm{f}{0.07,0}{0.45,0}\segm{g}{0,0.08}{0,0.82}\segm{h}{0,0.98}{0,1.72}
+\segm{o}{0.09,0.9}{0.43,0.9}\segm{p}{0.57,0.9}{0.91,0.9}\segm{l}{0.13,1.64}{0.40,1.04}\segm{m}{0.5,1.70}{0.5,1.02}
+\segm{n}{0.87,1.64}{0.60,1.04}\segm{t}{0.13,0.16}{0.40,0.76}\segm{r}{0.87,0.16}{0.60,0.76}\segm{s}{0.5,0.10}{0.5,0.78}
+\newcommand{\digito}[2]{\begin{scope}[shift={(#1,0)}]
+ \fill[black!82,rounded corners=0.6pt] (-0.22,-0.22) rectangle (1.22,2.02);
+ \foreach \s in {a,b,c,d,e,f,g,h,l,m,n,o,p,r,s,t} \draw[black!55,line width=0.7pt] \csname sg\s\endcsname;
+ \foreach \s in {#2} \draw[red!90!orange,line width=1.15pt] \csname sg\s\endcsname;
+\end{scope}}
+
+\begin{document}
+\renewcommand{\IEEEkeywordsname}{Palabras clave}
+\title{Anemómetro con Veleta sin Microcontrolador\\en una Sola Placa}
+\author{\IEEEauthorblockN{Maickol A. Fernández Obando}
+\IEEEauthorblockA{\textit{Escuela de Ingeniería Electrónica}\\
+\textit{Tecnológico de Costa Rica}\\
+Campus San Carlos\\
+unknownhuman@estudiantec.cr}
+\and
+\IEEEauthorblockN{Yerbis Vargas Morales}
+\IEEEauthorblockA{\textit{Escuela de Ingeniería Electrónica}\\
+\textit{Tecnológico de Costa Rica}\\
+Campus San Carlos\\
+yerbis67@estudiantec.cr}}
+\maketitle
+
+\begin{abstract}
+Se presenta la segunda versión de un anemómetro con veleta que muestra la velocidad del viento en tres dígitos y su dirección en letras, sin microcontrolador ni memorias. En la primera, montada en protoboard, funcionó la dirección pero no la velocidad. El nuevo diseño sustituye la cadena analógica por un contador que acumula los pulsos de las copas durante una ventana de tiempo ajustable, de modo que cada pulso vale \qty{0,1}{\metre\per\second}. Cuatro sensores Hall y tres integrados lógicos obtienen los ocho rumbos. Todo se alimenta de una batería de \qty{9}{\volt} y cabe en una placa de \qtyproduct{86 x 66}{\milli\metre}, con una caja y un cabezal para impresión 3D. El circuito completo se simuló en ngspice y se comprobó que coincide con el esquemático de fabricación. Se cumplen las \num{4082} comprobaciones: entre 0 y \qty{40}{\metre\per\second} la lectura difiere de la esperada en \qty{0,1}{\metre\per\second} como máximo, y la letra cambia a \ang{9,5} o menos de la frontera entre rumbos. El consumo típico es de \qty{71}{\milli\ampere}, unas ocho horas con una batería alcalina. El instrumento aún no se ha armado: los resultados son de cálculo y simulación.
+\end{abstract}
+\begin{IEEEkeywords}
+anemómetro de copas, veleta, contador de pulsos, sensor de efecto Hall, circuito impreso, impresión 3D, ngspice
+\end{IEEEkeywords}
+
+\section{Introducción}
+El punto de partida de este trabajo es un proyecto de curso~\cite{enunciado}: construir un anemómetro con veleta y mostrar en displays la velocidad y la dirección del viento. Una primera versión~\cite{v1} convertía la frecuencia de giro de las copas en tensión, la digitalizaba y la traducía a dígitos con memorias EPROM. En el montaje funcionó la dirección, pero no la velocidad. El análisis posterior encontró la causa probable y otros problemas: una escala equivocada, saltos de \qty{1}{\metre\per\second} en la lectura, un condensador que le impedía bajar y combinaciones de sensores que apagaban la dirección.
+
+En lugar de corregir esa cadena etapa por etapa, la segunda versión la elimina. La señal de las copas ya es una sucesión de pulsos, y contarlos durante un tiempo adecuado da directamente la velocidad en decimal. Los aportes de este artículo son:
+\begin{itemize}
+\item una medida de velocidad con un contador y una ventana de tiempo, que se ajusta al rotor con un solo potenciómetro;
+\item una dirección de ocho rumbos con cuatro sensores, en la que siempre hay una letra encendida;
+\item una validación del circuito completo ligada al esquemático de fabricación, que incluye el campo de los imanes;
+\item una placa lista para fabricar y un modelo mecánico completo, con las copas y la veleta en un mismo eje.
+\end{itemize}
+
+\section{Diseño electrónico}
+\subsection{Arquitectura}
+La Fig.~\ref{fig:bloques} resume el sistema. Las copas y la veleta mueven cada una su rueda de imanes, y los sensores Hall entregan señales lógicas sin contacto ni ajuste. El camino de velocidad cuenta pulsos y el de dirección es puramente combinacional. Ambos comparten la señal de barrido que enciende los displays por turnos.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}[font=\scriptsize,>={Stealth[length=2mm]},
+ b/.style={draw=azul,fill=azul!7,rounded corners=2pt,align=center,minimum height=9mm,inner xsep=2.6pt},
+ n/.style={b,draw=naranja,fill=naranja!9},node distance=7mm and 4mm]
+\node[b] (c) {Copas y\\1 Hall};
+\node[b,right=of c] (k) {Contador de\\3 dígitos (U3)};
+\node[b,right=of k] (d) {BCD a 7\\segmentos (U4)};
+\node[b,right=of d] (s) {3 dígitos\\(m/s)};
+\node[b,above=5mm of k] (w) {Ventana (U2)\\ajuste RV1};
+\node[n,below=of c] (v) {Veleta y\\4 Hall};
+\node[n,below=of k] (e) {Decodificador\\(U5)};
+\node[n,below=of d] (l) {Segmentos\\(U6, U7)};
+\node[n,below=of s] (t) {2 letras\\(N, NE...)};
+\draw[->] (c)--(k); \draw[->] (k)--(d); \draw[->] (d)--(s); \draw[->] (w)--(k);
+\draw[->] (v)--(e); \draw[->] (e)--(l); \draw[->] (l)--(t);
+\draw[->,densely dashed] (k)--node[right]{barrido}(e);
+\end{tikzpicture}
+\caption{Diagrama de bloques: camino de velocidad (arriba) y de dirección (abajo).}\label{fig:bloques}
+\end{figure}
+
+\begin{figure*}[!t]
+\centering
+\begin{circuitikz}[scale=0.84,transform shape,line width=0.5pt,font=\small]
+\ctikzset{resistors/scale=0.6,capacitors/scale=0.55,bipoles/thickness=1.2,grounds/scale=0.8,transistors/scale=0.9}
+% sensor y entrada
+\draw[fill=azul!6] (0,0.4) rectangle (1.5,1.6); \node[align=center] at (0.75,1.0) {Hall de\\las copas};
+\draw (1.5,1.0) -- (2.2,1.0) node[circ]{}; \draw (2.2,2.9) node[vcc]{+5 V} to[R,l_={$R_6$ 10k}] (2.2,1.0);
+\draw (2.2,1.0) to[R,l_={$R_7$ 10k}] (4.0,1.0) node[circ]{} -- (4.9,1.0) node[circ]{} -- (6.3,1.0);
+\draw (4.0,1.0) to[C,l_={$C_{11}$ 100p}] (4.0,-0.7) node[ground]{};
+\draw (4.9,2.9) node[ocirc]{} node[above]{F (calibración)} to[R,l={$R_8$ 1k}] (4.9,1.0);
+\node[below] at (5.55,1.0) {pulsos};
+% contador
+\draw[fill=azul!6] (6.3,-2.1) rectangle (9.0,1.6); \node at (7.6,0.2) {U3}; \node at (7.6,-0.3) {XD4553};
+\node[right] at (6.3,1.0) {CLK}; \node[right] at (6.3,-1.2) {LE}; \node[above] at (8.0,-2.1) {MR};
+\draw (7.0,1.6) -- (7.0,2.3) to[C,l={$C_7$ 1n}] (8.4,2.3) -- (8.4,1.6);
+\node[left] at (9.0,1.0) {Q0--Q3}; \node[left] at (9.0,-1.2) {$\negado{\mathrm{DS}}$1--3};
+% decodificador y display
+\draw[line width=1.3pt] (9.0,1.0) -- (10.2,1.0); \draw (9.45,0.8) -- (9.7,1.2); \node[above] at (9.57,1.15) {4};
+\draw[fill=azul!6] (10.2,0.3) rectangle (12.2,1.7); \node at (11.2,1.25) {U4}; \node at (11.2,0.75) {CD4511};
+\draw[line width=1.3pt] (12.2,1.0) -- (12.8,1.0) (14.3,1.0) -- (14.9,1.0); \draw[fill=azul!6] (12.8,0.65) rectangle (14.3,1.35); \node at (13.55,1.0) {7 $\times$ 330};
+\node[above] at (13.55,1.35) {RN1, RN2};
+\draw[fill=azul!6] (14.9,0.1) rectangle (17.3,1.9); \node[align=center] at (16.1,1.0) {DS1\\3 dígitos};
+\node[pnp] (Q) at (16.1,-1.2) {}; \draw (Q.E) -- (16.1,0.1); \draw (Q.C) -- (16.1,-2.1) node[ground]{}; \node[right] at (16.25,-1.2) {Q1 a Q3};
+\draw[line width=1.3pt] (9.0,-1.2) -- (Q.B); \draw (9.45,-1.4) -- (9.7,-1.0); \node[above] at (9.57,-1.05) {3};
+\draw[line width=1.3pt,-{Stealth[length=2.4mm]}] (12.0,-1.2) -- (12.0,-2.1) node[below]{barrido de las letras (U5, Q5, Q6)};
+% ventana
+\draw (0.4,-1.0) node[vcc]{+5 V} to[vR,l_={RV1 2M~},name=P] (0.4,-2.7) to[R,l_={$R_1$ 1,2M}] (0.4,-4.1) node[circ]{} to[R,l_={$R_2$ 1k}] (0.4,-5.4) node[circ]{} to[C,l_={$C_3$ 1$\mu$}] (0.4,-6.8) node[ground]{};
+\draw[fill=azul!6] (1.7,-6.0) rectangle (4.1,-3.4); \node at (3.0,-3.75) {U2}; \node at (3.0,-4.75) {TLC555};
+\draw (0.4,-4.1) -- (1.7,-4.1) node[right]{DIS}; \draw (0.4,-5.4) -- (1.7,-5.4) node[right]{THR, TRIG};
+\draw (4.1,-4.1) node[left]{OUT} -- (5.2,-4.1) node[circ]{} -- (5.2,-1.2) -- (6.3,-1.2); \node[right] at (5.2,-2.4) {ventana (T)};
+% reinicio
+\draw (5.2,-4.1) to[R,l={$R_3$ 1k}] (6.6,-4.1) node[circ]{} to[C,l={$C_6$ 100p}] (8.0,-4.1) node[circ]{} -- (8.0,-2.1);
+\draw (6.6,-4.1) to[C,l_={$C_5$ 220p}] (6.6,-5.8) node[ground]{}; \draw (8.0,-4.1) to[R,l={$R_4$ 47k}] (8.0,-5.8) node[ground]{};
+% formas de onda
+\begin{scope}[shift={(11.0,-6.55)},font=\footnotesize]
+\draw[azul,line width=0.8pt] (0,2.35) \foreach \i in {0,...,10} { -- ++(0,0.4) -- ++(0.28,0) -- ++(0,-0.4) -- ++(0.28,0)};
+\draw[line width=0.8pt] (0,1.95) -- (4.0,1.95) -- (4.0,1.5) -- (4.7,1.5) -- (4.7,1.95) -- (6.16,1.95);
+\draw[naranja,line width=0.8pt] (0,0.75) -- (4.78,0.75) -- (4.78,1.15) -- (4.9,1.15) -- (4.9,0.75) -- (6.16,0.75);
+\draw (0,0.0) rectangle (4.0,0.4); \draw[fill=gray!25] (4.0,0) rectangle (4.7,0.4); \draw (4.7,0) rectangle (6.16,0.4);
+\node at (2.0,0.2) {lectura anterior}; \node at (5.43,0.2) {nueva};
+\node[left] at (0,2.55) {pulsos}; \node[left] at (0,1.72) {ventana}; \node[left] at (0,0.93) {MR}; \node[left] at (0,0.2) {display};
+\draw[gray,densely dotted] (4.0,-0.05) -- (4.0,2.9) (4.7,-0.05) -- (4.7,2.9);
+\end{scope}
+\end{circuitikz}
+\caption{Medida de la velocidad y sus formas de onda, sin escala. Cuando la ventana baja, el display toma la cuenta; al subir, la retiene y MR pone el contador en cero. Se omiten el punto decimal (Fig.~\ref{fig:digitos}) y los condensadores de desacoplo. Resistencias en ohmios y condensadores en faradios.}\label{fig:velocidad}
+\end{figure*}
+
+\subsection{Velocidad}
+La rueda de las copas lleva ocho imanes con los polos alternados y produce $p=4$ pulsos por vuelta. Si las copas giran con radio $r$ y el viento es $K$ veces más rápido que ellas, la frecuencia de los pulsos es
+\begin{equation}
+f=\frac{p\,v}{2\pi rK}.
+\label{eq:frec}
+\end{equation}
+El factor $K$ depende sobre todo de la geometría del rotor~\cite{pindado} y se obtiene por calibración. Un contador acumula $N=fT$ pulsos durante una ventana $T$. Para que cada pulso valga $\delta=\qty{0,1}{\metre\per\second}$ basta con elegir
+\begin{equation}
+T=\frac{2\pi rK}{p\,\delta}=5\pi rK,
+\label{eq:ventana}
+\end{equation}
+con $r$ en metros y $T$ en segundos. El número contado es entonces la velocidad en décimas, sin conversión posterior.
+
+En el circuito (Fig.~\ref{fig:velocidad}), un XD4553~\cite{xd4553}, equivalente al MC14553, reúne el contador BCD de tres dígitos, la memoria de la lectura y el barrido del display. La ventana la genera un TLC555~\cite{tlc555} como oscilador, con período
+\begin{equation}
+T=\ln 2\,(R_{\mathrm{V1}}+R_1+2R_2)\,C_3 .
+\label{eq:555}
+\end{equation}
+RV1 lo ajusta de 0,83 a \qty{2,22}{\second}, lo que admite productos $rK$ de 0,053 a \qty{0,141}{\metre}. Se usa la versión CMOS del 555 porque, con resistencias de megaohmios, la corriente de entrada de uno bipolar alteraría el tiempo.
+
+Al final de cada período, la salida baja durante \qty{0,7}{\milli\second} y el display toma la cuenta. El flanco de subida la retiene, y $C_6$ y $R_4$ lo convierten en un pulso breve que pone el contador en cero. $R_3$ y $C_5$ lo retrasan un poco, para que la lectura quede guardada antes del reinicio.
+
+El sensor tiene salida de colector abierto. $R_6$ fija su nivel alto, y $R_7$ y $C_{11}$ filtran el ruido del cable. Como $R_8$ es diez veces menor que $R_7$, una señal externa aplicada en F se impone a la del sensor y permite calibrar sin desconectarlo.
+
+\subsection{Dirección}
+La rueda de la veleta es igual, pero con los cuatro polos norte hacia la punta y los cuatro sur hacia la cola (Fig.~\ref{fig:ruedas}). Cada sensor entrega 1 cuando tiene delante un polo norte, es decir, durante media vuelta. Con cuatro sensores separados \ang{45} resultan ocho códigos, uno por rumbo, en los que solo cambia un bit entre rumbos vecinos (Tabla~\ref{tab:rumbos}). No hay, por tanto, posiciones intermedias sin lectura.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}[x=1.17mm,y=1.17mm,font=\scriptsize,
+ im/.style={circle,draw=white,line width=0.4pt,text=white,font=\sffamily\bfseries\scriptsize,inner sep=0pt,minimum size=6.9mm},
+ se/.style={draw=black,line width=1.1pt,rounded corners=0.6mm,minimum size=8.0mm,inner sep=0pt}]
+% rueda de las copas
+\fill[gray!12,draw=black!60] (0,0) circle (16.2); \draw[fill=white] (0,0) circle (1.6);
+\foreach \k in {0,...,7}{\pgfmathparse{mod(\k,2)==0 ? "naranja" : "azul"}\edef\co{\pgfmathresult}\pgfmathparse{mod(\k,2)==0 ? "N" : "S"}\edef\tx{\pgfmathresult}
+ \node[im,fill=\co] at ({90-45*\k}:11) {\tx};}
+\node[se] at (90:11) {}; \node at (0,19.2) {sensor de velocidad};
+\node at (0,-20) {(a) Copas};
+% rueda de la veleta con la punta hacia el norte
+\begin{scope}[shift={(39,0)}]
+\draw[fill=gray!30,draw=black!60] (-2.6,15) -- (-2.6,18) -- (0,22.5) -- (2.6,18) -- (2.6,15) -- cycle;
+\fill[gray!12,draw=black!60] (0,0) circle (16.2); \draw[fill=white] (0,0) circle (4.6);
+\foreach \a in {-67.5,-22.5,22.5,67.5} \node[im,fill=naranja] at ({90-\a}:11) {N};
+\foreach \a in {112.5,157.5,202.5,247.5} \node[im,fill=azul] at ({90-\a}:11) {S};
+\foreach \a/\s in {67.5/A,112.5/B,157.5/C,202.5/D}{\node[se,rotate=-\a] at ({90-\a}:11) {}; \node[font=\small\bfseries] at ({90-\a}:18.4) {\s};}
+\node[right] at (2.6,20.6) {punta (al N)}; \node at (0,-20) {(b) Veleta};
+\end{scope}
+\end{tikzpicture}
+\caption{Ruedas de imanes vistas desde arriba y posición de los sensores (recuadros). Se indica el polo que mira al sensor. Los sensores A a D están a \ang{67,5}, \ang{112,5}, \ang{157,5} y \ang{202,5} del norte.}\label{fig:ruedas}
+\end{figure}
+
+\begin{table}[!t]
+\caption{Código de los sensores y letras}\label{tab:rumbos}
+\centering\footnotesize
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+\textbf{Rumbo} & \textbf{N} & \textbf{NE} & \textbf{E} & \textbf{SE} & \textbf{S} & \textbf{SO} & \textbf{O} & \textbf{NO} \\ \midrule
+$A$ & 1 & 1 & 1 & 1 & 0 & 0 & 0 & 0 \\
+$B$ & 0 & 1 & 1 & 1 & 1 & 0 & 0 & 0 \\
+$C$ & 0 & 0 & 1 & 1 & 1 & 1 & 0 & 0 \\
+$D$ & 0 & 0 & 0 & 1 & 1 & 1 & 1 & 0 \\ \midrule
+Primera letra & N & N & -- & S & S & S & -- & N \\
+Segunda letra & -- & E & E & E & -- & O & O & O \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+La tabla se resume en cuatro productos:
+\begin{equation}
+\mathrm{N}=\negado{C}\,\negado{D},\quad \mathrm{S}=C\,D,\quad \mathrm{E}=A\,B,\quad \mathrm{O}=\negado{A}\,\negado{B}.
+\label{eq:letras}
+\end{equation}
+Son salidas de un decodificador doble 74HC139~\cite{hc139}: una mitad recibe $C$ y $D$ y la otra, $A$ y $B$ (Fig.~\ref{fig:letras}). La primera letra solo puede ser N o S y la segunda, E u O, así que las dos posiciones comparten las líneas de segmentos y se encienden por turnos. $\negado{\mathrm{DS}}1$ y $\negado{\mathrm{DS}}3$, dos de las tres señales de barrido del XD4553, activan a la vez una mitad del decodificador y el ánodo de su letra.
+
+Cada segmento debe encender con todas las letras que lo usan. Las salidas del 74HC139 son activas en bajo, de modo que una compuerta AND~\cite{hc11,hc08} hace esa unión: su salida baja cuando lo hace cualquiera de sus entradas. Los 12 segmentos necesarios se reducen a siete compuertas (Tabla~\ref{tab:segmentos}), que caben en dos integrados. Los segmentos~l y~r, las diagonales de la N, se toman directamente del decodificador.
+
+\begin{figure*}[!t]
+\centering
+\begin{circuitikz}[scale=0.80,transform shape,line width=0.5pt,font=\small]
+\ctikzset{resistors/scale=0.5,bipoles/thickness=1.2,grounds/scale=0.8,transistors/scale=0.9,logic ports/scale=0.85}
+% entradas con resistencias a +5 V
+\draw (0.5,6.55) -- (2.0,6.55); \draw (1.25,6.55) node[circ]{} -- (1.25,6.75) node[vcc]{+5 V};
+\foreach \x/\y/\n in {2.0/4.7/C,1.5/3.9/D,1.0/1.65/A,0.5/0.85/B}{
+ \draw (\x,6.55) to[R] (\x,5.25) -- (\x,\y) node[circ]{}; \draw (-0.1,\y) node[ocirc]{} node[left]{$\n$} -- (3.0,\y);}
+\node[right] at (2.1,5.95) {RN6, 4 $\times$ 10k};
+\node[align=center,font=\footnotesize] at (-0.3,2.78) {sensores\\Hall};
+% decodificador doble
+\foreach \y/\h/\ya/\yb/\e in {3.8/a/4.7/3.3/1,0.75/b/1.65/0.25/3}{
+ \draw[fill=naranja!8] (3.0,\y-1.3) rectangle (5.0,\y+1.3); \node at (3.75,\y+0.30) {U5\h}; \node[font=\footnotesize] at (3.75,\y-0.10) {74HC139};
+ \draw (2.4,\y-0.95) node[left]{$\negado{\mathrm{DS}}\e$} -- (3.0,\y-0.95) node[right,font=\footnotesize]{$\negado{\mathrm{G}}$};
+ \node[left,font=\footnotesize] at (5.0,\ya) {$\negado{\mathrm{Y0}}$}; \node[left,font=\footnotesize] at (5.0,\yb) {$\negado{\mathrm{Y3}}$};}
+% compuertas
+\node[american and port,number inputs=2,fill=naranja!8] (KC) at (10.2,4.1) {}; \node[american and port,number inputs=2,fill=naranja!8] (KP) at (10.2,2.225) {};
+\node[american and port,number inputs=3,fill=naranja!8] (KD) at (10.2,0.95) {}; \node[american and port,number inputs=3,fill=naranja!8] (KG) at (10.2,-0.35) {};
+\node[american and port,number inputs=3,fill=naranja!8] (KA) at (10.2,-1.65) {};
+\node[american and port,number inputs=2,fill=naranja!8] (KH) at (12.4,3.35) {}; \node[american and port,number inputs=2,fill=naranja!8] (KE) at (12.4,-2.275) {};
+\foreach \g/\u in {KC/7,KP/7,KD/6,KG/6,KA/6} \node[font=\footnotesize] at ($(\g.out)+(-0.78,0)$) {U\u}; \foreach \g in {KH,KE} \node[font=\footnotesize] at ($(\g.out)+(-0.78,0)$) {U7};
+% lineas de las cuatro letras
+\draw (5.0,4.7) -- (6.2,4.7) node[circ]{}; \draw (5.0,3.3) -- (6.8,3.3); \draw (5.0,1.65) -- (7.4,1.65) node[circ]{}; \draw (5.0,0.25) -- (8.0,0.25) node[circ]{};
+\node[above] at (5.6,4.65) {$\negado{\mathrm{N}}$}; \node[above] at (5.6,3.25) {$\negado{\mathrm{S}}$}; \node[above] at (5.6,1.60) {$\negado{\mathrm{O}}$}; \node[above] at (5.6,0.20) {$\negado{\mathrm{E}}$};
+\draw (6.2,5.225) -- (6.2,0 |- KG.in 1); \draw (6.8,3.3) -- (6.8,0 |- KA.in 1); \draw (7.4,0 |- KC.in 2) -- (7.4,0 |- KA.in 2); \draw (8.0,0 |- KP.in 2) -- (8.0,0 |- KA.in 3);
+\foreach \x/\g/\i in {6.2/KC/1,6.2/KD/1,6.8/KP/1,6.8/KD/2,7.4/KD/3,7.4/KG/2,8.0/KG/3} \draw (\x,0 |- \g.in \i) node[circ]{} -- (\g.in \i);
+\foreach \x/\g/\i in {6.2/KG/1,6.8/KA/1,7.4/KC/2,7.4/KA/2,8.0/KP/2,8.0/KA/3} \draw (\x,0 |- \g.in \i) -- (\g.in \i);
+% salidas hacia los segmentos
+\draw (6.2,5.225) -- (13.4,5.225) node[circ]{}; \draw (13.4,5.6) -- (13.4,4.85);
+\draw (KC.out) -- (13.4,4.1); \draw (10.7,4.1) node[circ]{} |- (KH.in 1); \draw (KH.out) -- (13.4,3.35);
+\draw (KP.out) -- (13.4,2.225) node[circ]{}; \draw (13.4,2.6) -- (13.4,1.85); \draw (10.7,2.225) node[circ]{} |- (KH.in 2);
+\draw (KD.out) -- (12.6,0.95) -- (12.6,1.1) -- (13.4,1.1); \draw (KG.out) -- (12.2,-0.35) -- (12.2,0.35) -- (13.4,0.35);
+\draw (KA.out) -- (12.6,-1.65) -- (12.6,-0.775) -- (13.4,-0.775) node[circ]{}; \draw (13.4,-0.4) -- (13.4,-1.15);
+\draw (10.7,-1.65) node[circ]{} |- (KE.in 1); \draw (10.7,0 |- KE.in 1) node[circ]{} |- (KE.in 2); \draw (KE.out) -- (13.4,-2.275) node[circ]{}; \draw (13.4,-1.9) -- (13.4,-2.65);
+\draw[fill=naranja!8] (15.0,-3.1) rectangle (19.2,6.05);
+\foreach \y/\n in {5.6/l,4.85/r,4.1/c,3.35/h,2.6/o,1.85/p,1.1/d,0.35/g,-0.4/a,-1.15/b,-1.9/e,-2.65/f} \draw (13.4,\y) to[R] (15.0,\y) node[right]{\n};
+\node at (13.9,6.40) {RN3 a RN5}; \node at (13.9,6.00) {12 $\times$ 680};
+% anodos
+\foreach \x/\q/\e/\t in {16.0/5/1/1.ª letra,18.4/6/3/2.ª letra}{
+ \node[pigfete] (M) at (\x,7.3) {}; \draw (M.S) -- (\x,8.0) node[vcc]{+5 V}; \draw (M.D) -- (\x,6.05) node[below,font=\footnotesize]{\t};
+ \draw (M.G) -- ++(-0.1,0) node[left]{$\negado{\mathrm{DS}}\e$}; \node[right] at (\x+0.05,7.3) {Q\q};}
+\node at (17.4,4.75) {DS2, FJ3291BH};
+% nombres de los segmentos
+\begin{scope}[shift={(16.35,-1.75)},x=2.0cm,y=2.55cm,font=\footnotesize]
+\foreach \s in {a,b,c,d,e,f,g,h,l,m,n,o,p,r,s,t} \draw[black!70,line width=1.6pt] \csname sg\s\endcsname;
+\foreach \x/\y/\n in {0.26/1.92/a,0.74/1.92/b,1.12/1.35/c,1.12/0.45/d,0.74/-0.12/e,0.26/-0.12/f,-0.12/0.45/g,-0.12/1.35/h,0.15/1.25/l,0.26/1.0/o,0.74/1.0/p,0.87/0.55/r} \node at (\x,\y) {\n};
+\end{scope}
+% letras
+\begin{scope}[shift={(-0.3,-2.6)},x=0.66cm,y=0.66cm]
+\digito{0}{c,d,g,h,l,r}\digito{2.1}{a,b,d,e,f,h,o,p}\digito{4.2}{a,b,e,f,g,h,o,p}\digito{6.3}{a,b,c,d,e,f,g,h}
+\foreach \x/\n in {0.5/N,2.6/S,4.7/E,6.8/O} \node at (\x,-0.65) {\n};
+\end{scope}
+\end{circuitikz}
+\caption{Decodificador de la dirección. Una línea en bajo enciende sus segmentos en la letra que tenga el ánodo activo. Abajo a la izquierda, las cuatro letras. Los segmentos m, n, s y t no se usan.}\label{fig:letras}
+\end{figure*}
+
+\begin{table}[!t]
+\caption{Segmentos y letras que los usan}\label{tab:segmentos}
+\centering\footnotesize
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Segmentos} & \textbf{Letras} & \textbf{Obtención} \\ \midrule
+l, r & N & Directa de U5 \\
+c & N, O & AND de 2 (U7) \\
+o, p & S, E & AND de 2 (U7) \\
+d & N, S, O & AND de 3 (U6) \\
+g & N, E, O & AND de 3 (U6) \\
+a, b & S, E, O & AND de 3 (U6) \\
+e, f & S, E, O & Repetida con otra AND (U7) \\
+h & Todas & AND de c y o, p (U7) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Encendido de los dígitos}
+El XD4553 entrega una cifra cada vez y pone en bajo la línea del dígito que le corresponde (Fig.~\ref{fig:digitos}). Los transistores Q1 a Q3 reciben la corriente de todos los segmentos encendidos, que el contador no podría absorber. Con $C_7$, cada dígito se enciende unas 500 veces por segundo.
+
+El punto decimal es fijo, porque cada pulso vale siempre \qty{0,1}{\metre\per\second}. Q4 lo alimenta solo mientras está activo el dígito central.
+
+\begin{figure}[!t]
+\centering
+\begin{circuitikz}[scale=0.70,transform shape,line width=0.5pt,font=\small]
+\ctikzset{resistors/scale=0.6,bipoles/thickness=1.2,grounds/scale=0.8,transistors/scale=0.9}
+\draw[fill=azul!6] (3.2,2.3) rectangle (9.9,4.5); \node at (6.9,3.95) {DS1, SP420561N}; \node at (6.9,3.45) {3 dígitos de cátodo común};
+\draw[line width=1.3pt] (0.2,4.0) node[left]{U4} -- (0.9,4.0) (2.4,4.0) -- (3.2,4.0) node[right]{a--g}; \draw[fill=azul!6] (0.9,3.65) rectangle (2.4,4.35); \node at (1.65,4.0) {7 $\times$ 330};
+\node[pnp] (P) at (0.9,1.3) {}; \node[right] at (1.0,1.3) {Q4}; \draw (P.E) -- (0.9,2.1) node[vcc]{+5 V};
+\draw (-1.2,1.3) node[left]{$\negado{\mathrm{DS}}2$} to[R,l={$R_5$ 22k}] (P.B);
+\draw (P.C) -- (0.9,0.2) -- (2.6,0.2) to[R,l={330}] (2.6,2.0) |- (3.2,2.9) node[right]{dp};
+\foreach \x/\q/\e/\t in {4.8/1/3/decenas,6.95/2/2/unidades,9.1/3/1/décimas}{
+ \node[pnp] (Q) at (\x,0.9) {}; \draw (Q.E) -- (\x,2.3) node[above,font=\footnotesize]{\t}; \draw (Q.C) -- (\x,0.05) node[ground]{}; \draw (Q.B) -- ++(-0.05,0) node[left,xshift=1mm]{$\negado{\mathrm{DS}}\e$}; \node[right] at (\x+0.05,0.9) {Q\q};}
+\end{circuitikz}
+\caption{Encendido de los dígitos y del punto decimal. Q1 a Q4 son MMBT3906.}\label{fig:digitos}
+\end{figure}
+
+\subsection{Alimentación}
+La batería de \qty{9}{\volt} entra por un conector de barril y un interruptor (Fig.~\ref{fig:alim}). D1 protege la placa si la polaridad llega invertida, y un MCP1703~\cite{mcp1703} de baja caída entrega \qty{5}{\volt}. Sensores, lógica y displays trabajan con esa única tensión.
+
+\begin{figure}[!t]
+\centering
+\begin{circuitikz}[scale=0.80,transform shape,line width=0.5pt,font=\small]
+\ctikzset{capacitors/scale=0.55,diodes/scale=0.6,batteries/scale=0.6,switches/scale=0.7,bipoles/thickness=1.2,grounds/scale=0.8}
+\draw (0,-1.9) node[ground]{} to[battery1,l={9 V},invert] (0,0) to[nos,l={SW1}] (1.9,0) to[sD,l={D1 B5819W}] (4.0,0) node[circ]{} -- (5.0,0);
+\draw (4.0,0) to[C,l_={$C_1$ 10$\mu$}] (4.0,-1.9) node[ground]{};
+\draw[fill=azul!6] (5.0,-0.6) rectangle (7.2,0.6); \node at (6.1,0.2) {U1}; \node at (6.1,-0.25) {MCP1703};
+\draw (6.1,-0.6) -- (6.1,-1.9) node[ground]{};
+\draw (7.2,0) -- (8.2,0) node[circ]{} -- (8.9,0) node[right]{+5 V}; \draw (8.2,0) to[C,l={$C_2$ 10$\mu$}] (8.2,-1.9) node[ground]{};
+\end{circuitikz}
+\caption{Alimentación.}\label{fig:alim}
+\end{figure}
+
+\section{Construcción}
+\subsection{Placa}
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}
+\node[inner sep=0pt,anchor=south west] (im) {\includegraphics[width=0.95\columnwidth]{figuras/placa.jpg}};
+\begin{scope}[x={(im.south east)},y={(im.north west)}]
+\marca{0.150}{0.800}{1}\marca{0.300}{0.907}{2}\marca{0.7515}{0.842}{3}
+\marca{0.682}{0.680}{4}\marca{0.905}{0.695}{5}\marca{0.923}{0.598}{6}
+\marca{0.505}{0.645}{7}\marca{0.440}{0.462}{8}\marca{0.760}{0.462}{9}
+\end{scope}
+\end{tikzpicture}
+\caption{Modelo de la placa, de \qtyproduct{86 x 66}{\milli\metre}. 1:~batería; 2:~interruptor; 3:~conectores de los sensores; 4:~ventana de medida; 5:~RV1; 6:~pines de calibración; 7:~contador; 8:~decodificador de los dígitos; 9:~decodificador de las letras.}\label{fig:placa}
+\end{figure}
+
+La placa (Fig.~\ref{fig:placa}) tiene dos capas y 54 componentes, todos en la cara superior. La mayoría son de montaje superficial, en tamaños que pueden soldarse a mano. Los cinco sensores van en el cabezal y cada uno se conecta con un cable de tres hilos, sin empalmes. La revisión de reglas eléctricas y la de fabricación, configurada con límites iguales o más estrictos que los de JLCPCB~\cite{jlc}, no dan errores. La Tabla~\ref{tab:piezas} reúne las piezas principales.
+
+Ambas caras llevan planos de tierra unidos por vías (Fig.~\ref{fig:cobre}). Las pistas de señal miden \qty{0,27}{\milli\metre} y las de alimentación, \qty{0,4}{\milli\metre}, salvo unos pocos tramos más estrechos. El regulador disipa el calor en un área de cobre propia, y los componentes de la ventana de medida están juntos y lejos de los displays. Los componentes de una placa cuestan 6,63~USD en LCSC y los sensores, 0,78~USD, según precios de diciembre de 2026 y sin contar los pedidos mínimos.
+
+\begin{table}[!t]
+\caption{Componentes principales}\label{tab:piezas}
+\centering\footnotesize
+\begin{tabularx}{\columnwidth}{@{}llY@{}}
+\toprule
+\textbf{Ref.} & \textbf{Pieza} & \textbf{Función} \\ \midrule
+U1 & MCP1703T-5002 & Regulador de 5 V \\
+U2 & TLC555IDR & Ventana de medida \\
+U3 & XD4553 & Contador, memoria y barrido \\
+U4 & CD4511BNSR & BCD a 7 segmentos \\
+U5 & SN74HC139DR & Decodificador de rumbos \\
+U6 & SN74HC11DR & Tres AND de 3 entradas \\
+U7 & SN74HC08DR & Cuatro AND de 2 entradas \\
+Q1 a Q4 & MMBT3906 & Dígitos y punto decimal \\
+Q5, Q6 & AO3401A & Ánodos de las letras \\
+DS1 & SP420561N & 3 dígitos de \qty{14,2}{\milli\metre} \\
+DS2 & FJ3291BH & 2 letras de \qty{10}{\milli\metre} \\
+D1 & B5819W & Protección de polaridad \\
+$C_3$ & 1 $\mu$F, poliéster & Tiempo de la ventana \\
+RV1 & 3296W, 2 M$\Omega$ & Calibración, multivuelta \\
+Sensores & 5 $\times$ SS41F & Hall con memoria \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=8.6cm]{figuras/cobre_superior.png}\hfill\includegraphics[width=8.6cm]{figuras/cobre_inferior.png}
+\caption{Cobre de la cara superior (izquierda) y de la inferior (derecha), ambas vistas desde arriba y a tamaño real en una hoja carta o A4.}\label{fig:cobre}
+\end{figure*}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[height=6.3cm]{figuras/vistas.jpg}\hfill
+\begin{tikzpicture}
+\node[inner sep=0pt,anchor=south west] (im) {\includegraphics[height=6.3cm]{figuras/corte.jpg}};
+\begin{scope}[x={(im.south east)},y={(im.north west)}]
+\marca{0.470}{0.905}{1}\marca{0.417}{0.560}{2}\marca{0.342}{0.723}{3}\marca{0.342}{0.587}{4}\marca{0.342}{0.243}{5}
+\marca{0.900}{0.560}{6}\marca{0.262}{0.488}{7}\marca{0.500}{0.358}{8}\marca{0.292}{0.286}{9}
+\end{scope}
+\end{tikzpicture}
+\caption{Modelo mecánico: vistas y corte del cabezal. 1:~copas; 2:~varilla de \qty{3}{\milli\metre}, dentro del cuello; 3 y 5:~rodamientos de las copas; 4:~rodamiento de la veleta; 6:~cola de la veleta; 7:~techo con los sensores A a D; 8:~rueda de imanes de las copas; 9:~jaula con el sensor de velocidad.}\label{fig:mecanica}
+\end{figure*}
+
+\subsection{Cabezal y caja}
+Las copas y la veleta giran sobre el mismo eje vertical, cada una por su cuenta (Fig.~\ref{fig:mecanica}). Las copas mueven una varilla de acero que baja por el interior de un cuello fijo hasta su rueda de imanes; la veleta gira por fuera de ese cuello, con los imanes en su cara inferior. Así, los cinco sensores quedan en piezas fijas y ningún cable atraviesa una que gire. El conjunto usa tres rodamientos 608ZZ iguales, de los que se venden para patinetas.
+
+La Fig.~\ref{fig:despiece} muestra el despiece. Una varilla de \qty{3}{\milli\metre} une las copas con su rueda y se apoya en dos rodamientos, uno sobre la veleta y otro en el fondo de la jaula, con casquillos que adaptan su agujero de \qty{8}{\milli\metre}. Los imanes van pegados al ras y unas muescas señalan dónde va el polo norte. Los sensores A a D se alojan bajo el techo, a \qty{3}{\milli\metre} de los imanes de la veleta, y el de velocidad, en la jaula, a la misma distancia de los de las copas.
+
+\begin{figure*}[!t]
+\centering
+\begin{tikzpicture}
+\node[inner sep=0pt,anchor=south west] (im) {\includegraphics[height=11.2cm]{figuras/despiece.jpg}};
+\begin{scope}[x={(im.south east)},y={(im.north west)}]
+\marca{0.338}{0.988}{1}\marca{0.658}{0.866}{2}\marca{0.459}{0.844}{3}\marca{0.459}{0.758}{4}\marca{0.452}{0.422}{5}\marca{0.864}{0.790}{6}
+\marca{0.405}{0.628}{7}\marca{0.691}{0.536}{8}\marca{0.694}{0.462}{9}\marca{0.713}{0.361}{10}\marca{0.417}{0.075}{11}\marca{0.384}{0.307}{12}\marca{0.966}{0.298}{13}\marca{0.053}{0.215}{14}
+\end{scope}
+\end{tikzpicture}\hspace{8mm}%
+\begin{minipage}[b]{11.4cm}\centering\footnotesize
+\begin{tabular}{@{}c@{\hspace{6mm}}c@{}}
+\includegraphics[width=5.4cm]{figuras/veleta_abajo.jpg} & \includegraphics[width=4.3cm]{figuras/rueda_abajo.jpg} \\
+(a) Veleta por debajo & (b) Rueda de las copas por debajo \\[4mm]
+\includegraphics[width=5.2cm]{figuras/sensores.jpg} & \includegraphics[width=4.3cm]{figuras/jaula.jpg} \\
+(c) Techo por debajo, con los sensores A a D & (d) Jaula, con el sensor de velocidad
+\end{tabular}\vspace{6mm}
+\end{minipage}
+\caption{Despiece, con la numeración de la Fig.~\ref{fig:mecanica}, y colocación de los imanes (rojo, polo norte; azul, polo sur) y los sensores. 10:~mástil; 11:~placa; 12:~batería; 13:~frente de la caja; 14:~parte trasera. Los tornillos se muestran en negro; los bloques oscuros junto a los sensores son los conectores de sus cables.}\label{fig:despiece}
+\end{figure*}
+
+El rotor tiene tres copas cónicas de \qty{25}{\milli\metre} de diámetro a $r=\qty{30}{\milli\metre}$ del eje. Con ese radio, RV1 cubre valores de $K$ de 1,8 a 4,7. El instrumento mide \qty{208}{\milli\metre} de alto y su caja, \qtyproduct{92 x 108 x 32}{\milli\metre}; dentro van la placa y la batería, que se cambia por detrás. Son 14 piezas impresas sin soportes, con unos \qty{160}{\gram} de plástico si se hacen macizas. En el modelo se comprobó que nada interfiere, tampoco al girar las copas y la veleta en 36 posiciones. Las piezas no se han impreso.
+
+\subsection{Calibración}
+RV1 es el único ajuste. Con las copas quietas y \qty{100}{\hertz} en el terminal F, el display muestra $10\,T$, de modo que el valor de \eqref{eq:ventana} se fija sin osciloscopio (Tabla~\ref{tab:cal}). Se parte de $K=3$. Después se compara la lectura $\ell$ con un anemómetro de referencia que marque $v_{\mathrm{ref}}$, y el ajuste se corrige multiplicándolo por $v_{\mathrm{ref}}/\ell$.
+
+\begin{table}[!t]
+\caption{Ajuste inicial según el radio de las copas, con $K=3$}\label{tab:cal}
+\centering\footnotesize
+\begin{tabular}{@{}cccc@{}}
+\toprule
+$\boldsymbol{r}$ & $\boldsymbol{T}$ & \textbf{Lectura con} & \textbf{Lectura al girar} \\
+\textbf{(mm)} & \textbf{(s)} & \textbf{100 Hz en F} & \textbf{a 1000 r/min (m/s)} \\ \midrule
+20 & 0,94 & 9,4 & 6,3 \\
+25 & 1,18 & 11,8 & 7,9 \\
+\textbf{30} & \textbf{1,41} & \textbf{14,1} & \textbf{9,4} \\
+35 & 1,65 & 16,5 & 11,0 \\
+40 & 1,88 & 18,8 & 12,6 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Metodología de validación}\label{sec:metodo}
+El circuito completo se describió en ngspice~\cite{ngspice} con las mismas referencias que el esquemático. Un programa exporta la lista de conexiones de KiCad y la compara con la simulada, pieza por pieza, para que los resultados correspondan a la placa que se va a fabricar. El mismo programa ejecuta los ensayos de la Tabla~\ref{tab:ensayos} y verifica un criterio de aceptación en cada comprobación.
+
+\begin{table}[!t]
+\caption{Ensayos y número de comprobaciones}\label{tab:ensayos}
+\centering\footnotesize
+\begin{tabularx}{\columnwidth}{@{}lYr@{}}
+\toprule
+\textbf{Ensayo} & \textbf{Condiciones} & \textbf{N.º} \\ \midrule
+Imanes & 3 separaciones y 4 descentrados & 60 \\
+Ventana & 5 giros de RV1 y 8 casos de tolerancias & 39 \\
+Velocidad & 0 a 40 m/s con 3 rotores & 36 \\
+Calibración & 100 y 400 Hz con 4 ventanas & 32 \\
+Displays & 12 lecturas y los 8 rumbos & 100 \\
+Dirección & 10 giros completos (3610 ángulos) y las 16 combinaciones de los sensores & 3626 \\
+Alimentación & 5 a 9,6 V y polaridad invertida & 48 \\
+Sistema & Cambio de viento y giro de la veleta a la vez & 10 \\
+Conexiones & Simulación frente al esquemático & 131 \\ \midrule
+\textbf{Total} & & \textbf{4082} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Los sensores no se excitan con señales ideales, sino con el campo calculado de las ruedas. Cada imán, de \qtyproduct{6 x 2}{\milli\metre}, se representa con cargas magnéticas uniformes en sus dos caras y una remanencia de \qty{1,17}{\tesla}, propia del grado N35. El cálculo se repite con separaciones de 2 a \qty{4}{\milli\metre} y con el eje descentrado hasta \qty{1}{\milli\metre}. En los ensayos se usan umbrales típicos y extremos del SS41F~\cite{ss41f}, y también los de sensores sin memoria.
+
+Los modelos de los integrados son funcionales y se ajustaron con las hojas de datos: reproducen umbrales, tiempos, consumo y corrientes de salida, pero no la temperatura. Para acortar el cálculo, los ensayos de dirección y de sistema usan una frecuencia de barrido distinta de la real, y los de displays y alimentación, una ventana más breve con pulsos más rápidos. El barrido real se comprueba en el ensayo de displays y la ventana real, en los de ventana, velocidad y calibración.
+
+\section{Resultados}\label{sec:res}
+Se cumplen las \num{4082} comprobaciones. Las cifras que siguen son de simulación, salvo las del campo de los imanes, que son de cálculo.
+
+\subsection{Señal de los imanes}
+A \qty{3}{\milli\metre}, el campo de ambas ruedas alcanza unos \qty{70}{\milli\tesla} (Fig.~\ref{fig:campo}). En todos los casos, con separaciones de 2 a \qty{4}{\milli\metre} y el eje descentrado hasta \qty{1}{\milli\metre}, las copas dan picos de \qty{40}{\milli\tesla} o más. En la veleta quedan al menos \qty{21,5}{\milli\tesla} a partir de \ang{22} a cada lado del punto en que el sensor cambia. El SS41F de Honeywell necesita \qty{15}{\milli\tesla} como máximo a \qty{25}{\celsius}~\cite{ss41f}, y el equivalente de la lista de compra, \qty{8}{\milli\tesla} en todo su intervalo de temperatura~\cite{jsm}. Con las distancias del modelo mecánico, cada rueda produce \qty{1,4}{\milli\tesla} o menos en los sensores de la otra, muy por debajo de esos umbrales.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[name=c,width=0.98\columnwidth,height=3.3cm,xmin=0,xmax=360,ymin=-90,ymax=90,ytick={-70,0,70},xtick={0,45,...,360},xticklabels={},ylabel={Copas (mT)}]
+\fill[gray!20] (axis cs:0,-15) rectangle (axis cs:360,15);
+\addplot[azul,line width=0.9pt] table[x=giro,y=copas]{datos/campo.dat};
+\end{axis}
+\begin{axis}[at={(c.below south west)},anchor=north west,yshift=-1mm,width=0.98\columnwidth,height=4.0cm,xmin=0,xmax=360,ymin=-90,ymax=90,ytick={-70,0,70},xtick={0,45,...,360},xticklabel style={/pgf/number format/fixed},
+ xlabel={Giro de la rueda (grados)},ylabel={Veleta (mT)}]
+\fill[gray!20] (axis cs:0,-15) rectangle (axis cs:360,15);
+\addplot[azul,line width=0.9pt] table[x=giro,y=A]{datos/campo.dat}; \addplot[naranja,line width=0.9pt] table[x=giro,y=B]{datos/campo.dat};
+\addplot[azul,densely dashed,line width=0.9pt] table[x=giro,y=C]{datos/campo.dat}; \addplot[naranja,densely dashed,line width=0.9pt] table[x=giro,y=D]{datos/campo.dat};
+\node[font=\scriptsize\bfseries,fill=white,inner sep=1pt] at (axis cs:157.5,0) {A};
+\node[font=\scriptsize\bfseries,fill=white,inner sep=1pt] at (axis cs:202.5,0) {B};
+\node[font=\scriptsize\bfseries,fill=white,inner sep=1pt] at (axis cs:247.5,0) {C};
+\node[font=\scriptsize\bfseries,fill=white,inner sep=1pt] at (axis cs:292.5,0) {D};
+\end{axis}
+\end{tikzpicture}
+\caption{Campo en los sensores a \qty{3}{\milli\metre} de los imanes (positivo, polo sur). La franja gris marca los $\pm$\qty{15}{\milli\tesla} dentro de los cuales un SS41F podría no haber cambiado.}\label{fig:campo}
+\end{figure}
+
+\subsection{Velocidad}
+La ventana simulada sigue a \eqref{eq:555} con un error menor que el \qty{0,03}{\percent}. Las tolerancias de los componentes, del \qty{1}{\percent} en $R_1$ y del \qty{5}{\percent} en $C_3$, la desplazan hasta un \qty{6}{\percent}, que RV1 corrige durante la calibración. El pulso de reinicio (Fig.~\ref{fig:pulso}) dura de 2,8 a \qty{3,5}{\micro\second}, frente a los \qty{1,2}{\micro\second} que pide el contador, y empieza al menos \qty{0,08}{\micro\second} después de que la ventana retenga la lectura.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.98\columnwidth,height=4.2cm,xmin=-1,xmax=10,ymin=0,ymax=5.6,xlabel={Tiempo desde el final de la ventana (\unit{\micro\second})},ylabel={Tensión (V)},legend style={at={(0.97,0.66)},anchor=east}]
+\addplot[black,line width=0.9pt] table[x=t,y=ventana]{datos/pulso.dat}; \addlegendentry{Ventana}
+\addplot[naranja,line width=1pt] table[x=t,y=mr]{datos/pulso.dat}; \addlegendentry{MR}
+\draw[gray,densely dotted,line width=0.8pt] (axis cs:-1,2.48) -- (axis cs:10,2.48);
+\draw[<->,>={Stealth[length=1.6mm]}] (axis cs:0.23,1.2) -- node[below,font=\scriptsize]{\qty{3,2}{\micro\second}} (axis cs:3.41,1.2);
+\end{axis}
+\end{tikzpicture}
+\caption{Pulso de reinicio simulado. La línea de puntos es la mitad de la alimentación, donde se mide su duración.}\label{fig:pulso}
+\end{figure}
+
+Se ensayaron tres rotores y doce velocidades. De las 36 lecturas, 34 coinciden con el valor esperado y las otras dos difieren en un paso, \qty{0,1}{\metre\per\second}. Esa diferencia es propia de contar pulsos enteros. La frecuencia más alta fue de \qty{462}{\hertz}, muy lejos de los \qty{0,9}{\mega\hertz} que admite el contador. La Fig.~\ref{fig:lectura} compara ambas versiones con el rotor de la primera, cuyas copas giran a \qty{55,1}{\milli\metre} del eje: la v1 habría mostrado cerca de tres cuartas partes del valor, incluso con su conversor en marcha.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=\columnwidth,height=4.9cm,xmin=0,xmax=20.5,ymin=0,ymax=22,xlabel={Velocidad de las copas (m/s)},ylabel={Lectura (m/s)},legend pos=north west]
+\addplot[black,densely dotted,line width=0.9pt,domain=0:20.5,samples=2]{x}; \addlegendentry{Ideal}
+\addplot[azul,only marks,mark=*,mark size=1.7pt] table[x=v,y=lec]{datos/lectura_v2.dat}; \addlegendentry{Versión 2}
+\addplot[naranja,densely dashed,line width=0.8pt,mark=square*,mark size=1.3pt,mark options={solid}] table[x=v,y=lec]{datos/lectura_v1.dat}; \addlegendentry{Versión 1~\cite{v1}}
+\end{axis}
+\end{tikzpicture}
+\caption{Lectura simulada de las dos versiones con el rotor de la primera. La curva de la versión 1 supone resuelta la entrada de su conversor y alineadas sus memorias.}\label{fig:lectura}
+\end{figure}
+
+\subsection{Dirección}
+La veleta giró en los dos sentidos con cinco combinaciones de separación, descentrado y sensor. En los \num{3610} ángulos hubo siempre una letra encendida, y la única discrepancia es el punto exacto del cambio, que se aparta \ang{9,5} como máximo de la frontera ideal. En el caso centrado y con umbrales típicos, el desvío es de \ang{0,5}.
+
+La memoria del sensor añade histéresis: el cambio ocurre en ángulos distintos según el sentido de giro (Fig.~\ref{fig:direccion}). Son \ang{2} en el caso típico y hasta \ang{11} en el extremo, lo que evita que la letra parpadee cuando la veleta oscila cerca de una frontera.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=\columnwidth,height=4.9cm,xmin=0,xmax=360,ymin=-0.5,ymax=8.5,xtick={0,45,...,360},ytick={0,...,8},yticklabels={N,NE,E,SE,S,SO,O,NO,N},xlabel={Rumbo de la veleta (grados)},ylabel={Letra mostrada},legend pos=south east]
+\addplot[azul,line width=1pt] table[x=rumbo,y=horario]{datos/direccion.dat}; \addlegendentry{Giro horario}
+\addplot[naranja,densely dashed,line width=1pt] table[x=rumbo,y=antihorario]{datos/direccion.dat}; \addlegendentry{Giro antihorario}
+\end{axis}
+\end{tikzpicture}
+\caption{Letra mostrada en el caso con más histéresis: imanes a \qty{4}{\milli\metre}, eje descentrado \qty{1}{\milli\metre} y umbrales de \qty{15}{\milli\tesla}.}\label{fig:direccion}
+\end{figure}
+
+De las 16 combinaciones de los sensores, ocho corresponden a los rumbos. Las otras solo pueden aparecer con un sensor averiado o suelto: cuatro apagan las dos letras y cuatro muestran una sola.
+
+\subsection{Displays y alimentación}
+Los números y las letras encienden los segmentos correctos, con corrientes medias de 1,4 a \qty{1,6}{\milli\ampere} en los dígitos y de 1,4 a \qty{1,5}{\milli\ampere} en las letras. En los apagados, la corriente es menor que \qty{2}{\micro\ampere}.
+
+El consumo va de 47 a \qty{71}{\milli\ampere} según la lectura, con sensores de \qty{4,8}{\milli\ampere}, y llega a \qty{105}{\milli\ampere} en el peor caso. Con \qty{71}{\milli\ampere}, una batería alcalina de unos \qty{550}{\milli\ampere\hour} dura cerca de ocho horas. La tensión interna y la ventana se mantienen mientras la batería baja de 9,6 a \qty{5,5}{\volt}; con \qty{5}{\volt} la lectura sigue siendo correcta, con un \qty{23}{\percent} menos de corriente en los segmentos (Fig.~\ref{fig:bateria}). El brillo baja, por tanto, antes de que falle la medida. Con la polaridad invertida circula \qty{1}{\micro\ampere}. El regulador disipa \qty{0,29}{\watt} en el caso típico y \qty{0,44}{\watt} en el peor, que con los \qty{153}{\celsius\per\watt} de su hoja de datos~\cite{mcp1703} equivalen a 44 y \qty{67}{\celsius} sobre el ambiente.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.98\columnwidth,height=4.1cm,xmin=4.8,xmax=9.8,ymin=70,ymax=105,x dir=reverse,xlabel={Tensión de la batería (V)},ylabel={Respecto a 9 V (\unit{\percent})},legend pos=south west]
+\addplot[azul,line width=0.9pt,mark=*,mark size=1.5pt] table[x=V,y=vdd]{datos/bateria.dat}; \addlegendentry{Tensión interna}
+\addplot[naranja,line width=0.9pt,densely dashed,mark=square*,mark size=1.4pt,mark options={solid}] table[x=V,y=brillo]{datos/bateria.dat}; \addlegendentry{Corriente por segmento}
+\end{axis}
+\end{tikzpicture}
+\caption{Efecto de la descarga de la batería.}\label{fig:bateria}
+\end{figure}
+
+\subsection{Sistema completo}
+La Fig.~\ref{fig:sistema} muestra la placa completa ante el mismo cambio de viento que se usó con la primera versión, mientras la veleta gira. La lectura llega al nuevo valor en dos ventanas como máximo: la primera contiene parte del viento anterior y la segunda ya es completa. Con $T=\qty{0,87}{\second}$ tarda \qty{1,7}{\second} al subir y \qty{1,4}{\second} al bajar. En el rotor de \qty{30}{\milli\metre}, con $T=\qty{1,41}{\second}$, la espera máxima es de \qty{2,8}{\second}.
+
+La primera lectura tras encender sale alta porque $C_3$ parte de cero y la ventana inicial dura $\ln 3/\ln 2=1{,}58$ veces más. La siguiente ya es válida, a los \qty{2,2}{\second} en este ensayo y a unos \qty{3,7}{\second} con el rotor diseñado.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[name=s,width=0.98\columnwidth,height=4.3cm,xmin=0,xmax=5.9,ymin=0,ymax=23,ytick={0,5,10,15},ylabel={Velocidad (m/s)},xticklabels={},legend pos=north west,legend columns=2]
+\addplot[black,densely dotted,line width=0.9pt] coordinates {(0,5) (2.2503,5) (2.2503,15) (4.2410,15) (4.2410,5) (5.7989,5)}; \addlegendentry{Viento}
+\addplot[azul,line width=1pt,const plot] table[x=t,y=lec]{datos/sistema.dat}; \addlegendentry{Lectura}
+\end{axis}
+\begin{axis}[at={(s.below south west)},anchor=north west,yshift=-1mm,width=0.98\columnwidth,height=3.4cm,xmin=0,xmax=5.9,ymin=-15,ymax=185,ytick={0,45,90,135},xlabel={Tiempo (s)},ylabel={Rumbo (\textdegree)}]
+\addplot[naranja,line width=1pt] coordinates {(0,0) (2.2503,0) (3.1158,90) (4.2410,90) (5.1065,135) (5.7989,135)};
+\addplot[only marks,mark=*,mark size=1.3pt,azul] coordinates {(1.36716,0) (2.22398,0) (3.09737,88) (3.96471,90) (4.81899,120) (5.68438,135)};
+\node[above,font=\scriptsize\bfseries,inner sep=2.5pt] at (axis cs:1.36716,0) {N};
+\node[above,font=\scriptsize\bfseries,inner sep=2.5pt] at (axis cs:2.22398,0) {N};
+\node[above,font=\scriptsize\bfseries,inner sep=2.5pt] at (axis cs:3.09737,88) {E};
+\node[above,font=\scriptsize\bfseries,inner sep=2.5pt] at (axis cs:3.96471,90) {E};
+\node[above,font=\scriptsize\bfseries,inner sep=2.5pt] at (axis cs:4.81899,120) {SE};
+\node[above,font=\scriptsize\bfseries,inner sep=2.5pt] at (axis cs:5.62,135) {SE};
+\end{axis}
+\end{tikzpicture}
+\caption{Placa completa con un viento de 5, 15 y \qty{5}{\metre\per\second} mientras la veleta gira de N a SE. Abajo se indican las letras mostradas al final de cada ventana.}\label{fig:sistema}
+\end{figure}
+
+\section{Comparación con la primera versión}
+La Tabla~\ref{tab:comp} contrasta ambos diseños. El cambio de mayor efecto es contar pulsos en lugar de convertirlos en tensión: desaparecen el rizado, la escala dependiente de la alimentación y la alineación entre memorias, y el tiempo de respuesta al bajar pasa de minutos a segundos. A cambio, la lectura se renueva una vez por ventana y no de forma continua. En la dirección, el código de un solo cambio por paso reduce los sensores a la mitad y elimina las posiciones sin letra.
+
+\begin{table}[!t]
+\caption{Versión 1 frente a la versión 2}\label{tab:comp}
+\centering\footnotesize
+\begin{tabularx}{\columnwidth}{@{}>{\raggedright\arraybackslash}p{0.27\columnwidth}YY@{}}
+\toprule
+\textbf{Aspecto} & \textbf{Versión 1~\cite{v1}} & \textbf{Versión 2} \\ \midrule
+Medida de velocidad & LM2907, ADC0801 y 2 EPROM & Contador y ventana de tiempo \\ \addlinespace
+Sensor de las copas & Óptico, con ajuste & Hall, sin ajuste \\ \addlinespace
+Lectura con el mismo rotor & Unas 0,75 veces la esperada & $\pm$0,1 m/s \\ \addlinespace
+Saltos & 1 m/s en 19 códigos & Un paso de 0,1 m/s \\ \addlinespace
+De 15 a 5 m/s & 7,6 min & 1,4 s \\ \addlinespace
+Intervalo simulado & 1 a 20 m/s & 0 a 40 m/s \\ \addlinespace
+Dirección & 8 sensores y 4 EPROM & 4 sensores y 3 integrados lógicos \\ \addlinespace
+Entre dos rumbos & Puede apagarse & Siempre hay letra \\ \addlinespace
+Alimentación & 12 V y 5 V & Batería de 9 V \\ \addlinespace
+Estado & Protoboard; solo funcionó la dirección & Una placa, sin armar \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Limitaciones y trabajo futuro}
+Ningún resultado de este artículo es una medición. En particular:
+\begin{itemize}
+\item \textbf{Viento:} $K=3$ es un punto de partida, no un valor medido. La exactitud frente al viento real y la velocidad a la que arrancan las copas solo pueden conocerse con el rotor construido.
+\item \textbf{Imanes:} el vendedor del kit no indica el grado, así que el campo real puede ser distinto del calculado.
+\item \textbf{Temperatura:} los modelos no la incluyen. Falta comprobar la deriva de la ventana y el calentamiento del regulador.
+\item \textbf{Displays:} no se evaluó si se leen bien a pleno sol.
+\item \textbf{Dirección:} la resolución sigue siendo de \ang{45}.
+\item \textbf{Caja:} tiene aberturas y no es impermeable.
+\end{itemize}
+El siguiente paso es fabricar la placa, imprimir las piezas y armar el conjunto. Conviene hacerlo por etapas, que es la lección de la primera versión: primero la alimentación, luego la ventana y el contador con una frecuencia conocida en F, después los sensores con sus imanes y, por último, la calibración frente a un anemómetro de referencia.
+
+\section{Conclusiones}
+La segunda versión del anemómetro mide la velocidad y la dirección del viento sin microcontrolador ni memorias. Al elegir la ventana de tiempo según el rotor, el número de pulsos contados es directamente la velocidad en décimas de metro por segundo, y un solo potenciómetro absorbe el radio de las copas, su factor $K$ y las tolerancias de los componentes. En la dirección, cuatro sensores y un código en el que solo cambia un bit bastan para los ocho rumbos.
+
+En la simulación, el diseño evita los problemas identificados en la primera versión, con un consumo que permite usar una batería de \qty{9}{\volt}. La placa, los sensores y la batería caben en un conjunto de \qty{208}{\milli\metre} de alto que se puede imprimir en casa. Comparar de forma automática la simulación con el esquemático asegura que lo validado es lo que se va a fabricar, pero no sustituye las mediciones, que son el paso pendiente.
+
+\begin{thebibliography}{99}
+\bibitem{enunciado} E. Rivera Alvarado, «Proyecto 3: sistema de medición de velocidad y dirección de viento», EL-3217 Taller de Diseño Analógico, Tecnológico de Costa Rica.
+\bibitem{v1} M. A. Fernández Obando y Y. Vargas Morales, «Diseño y montaje de un anemómetro con veleta sin microcontrolador», manuscrito, Tecnológico de Costa Rica, 2026.
+\bibitem{pindado} S. Pindado, J. Cubas y F. Sorribes-Palmer, «The cup anemometer, a fundamental meteorological instrument for the wind energy industry. Research at the IDR/UPM Institute», \textit{Sensors}, vol. 14, n.º 11, pp. 21418--21452, 2014. [En línea]. Disponible en: \url{https://doi.org/10.3390/s141121418}
+\bibitem{xd4553} Xinluda, «XD4553: 3-digit BCD counter», hoja de datos, rev. 1.1. [En línea]. Disponible en: \url{https://www.lcsc.com/product-detail/C707080.html}
+\bibitem{tlc555} Texas Instruments, «TLC555 CMOS timer», hoja de datos SLFS043K, enero de 2026. [En línea]. Disponible en: \url{https://www.ti.com/lit/ds/symlink/tlc555.pdf}
+\bibitem{hc139} Texas Instruments, «SNx4HC139 dual 2-line to 4-line decoders/demultiplexers», hoja de datos SCLS108E, febrero de 2022. [En línea]. Disponible en: \url{https://www.ti.com/lit/ds/symlink/sn74hc139.pdf}
+\bibitem{hc11} Texas Instruments, «SNx4HC11 triple 3-input AND gates», hoja de datos SCLS084E, abril de 2021. [En línea]. Disponible en: \url{https://www.ti.com/lit/ds/symlink/sn74hc11.pdf}
+\bibitem{hc08} Texas Instruments, «SNx4HC08 quadruple 2-input AND gates», hoja de datos SCLS081J, febrero de 2025. [En línea]. Disponible en: \url{https://www.ti.com/lit/ds/symlink/sn74hc08.pdf}
+\bibitem{mcp1703} Microchip Technology, «MCP1703: 250 mA, 16V, low quiescent current LDO regulator», hoja de datos DS22049F, 2011. [En línea]. Disponible en: \url{https://ww1.microchip.com/downloads/en/DeviceDoc/22049f.pdf}
+\bibitem{jlc} JLCPCB, «PCB manufacturing \& assembly capabilities». [En línea]. Disponible en: \url{https://jlcpcb.com/capabilities/pcb-capabilities}. Consultado el 22 de diciembre de 2026.
+\bibitem{ngspice} «ngspice: open source SPICE simulator». [En línea]. Disponible en: \url{https://ngspice.sourceforge.io}
+\bibitem{ss41f} Honeywell, «Low-cost digital bipolar Hall-effect sensor ICs, SS41F, SS41G», hoja de datos 32312814, septiembre de 2015. [En línea]. Disponible en: \url{https://www.lcsc.com/product-detail/C134475.html}
+\bibitem{jsm} JSMSEMI, «SS41F», hoja de datos (en chino). [En línea]. Disponible en: \url{https://www.lcsc.com/product-detail/C7496519.html}
+\end{thebibliography}
+\end{document}

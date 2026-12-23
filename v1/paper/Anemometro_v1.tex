@@ -1,0 +1,449 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish,es-tabla,es-noshorthands,es-lcroman]{babel}
+\usepackage{amsmath,amssymb,graphicx,booktabs,tabularx,array,microtype,cite}
+\usepackage{siunitx}
+\sisetup{output-decimal-marker={,},per-mode=symbol,group-minimum-digits=5,group-separator={\,},retain-explicit-plus,range-phrase={ a }}
+\usepackage[american]{circuitikz}
+\usetikzlibrary{positioning,arrows.meta,calc}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17,/pgf/number format/use comma,/pgf/number format/1000 sep={},
+  every axis/.append style={font=\footnotesize,line width=0.5pt,grid=major,
+  grid style={gray!25,line width=0.3pt},tick align=outside,tick pos=left,
+  legend style={font=\scriptsize,draw=gray!50,fill=white,cells={anchor=west}}}}
+\definecolor{azul}{RGB}{31,94,168}
+\definecolor{naranja}{RGB}{208,92,20}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={Diseño y montaje de un anemómetro con veleta sin microcontrolador},
+  pdfauthor={Maickol A. Fernández Obando, Yerbis Vargas Morales}}
+\newcommand{\red}[1]{\textsf{\small #1}}
+\newcommand{\negado}[1]{\overline{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\marca}[3]{\node[circle,draw=white,line width=0.6pt,fill=naranja,text=white,font=\sffamily\bfseries\scriptsize,inner sep=0pt,minimum size=3.6mm] at (#1,#2) {#3};}
+% segmentos de un display de 16: #1 = posición en x, #2 = lista de segmentos encendidos
+\newcommand{\segm}[3]{\expandafter\def\csname sg#1\endcsname{(#2) -- (#3)}}
+\segm{A1}{0.07,1.8}{0.45,1.8}\segm{A2}{0.55,1.8}{0.93,1.8}\segm{B}{1,1.72}{1,0.98}\segm{C}{1,0.82}{1,0.08}
+\segm{D1}{0.07,0}{0.45,0}\segm{D2}{0.55,0}{0.93,0}\segm{E}{0,0.08}{0,0.82}\segm{F}{0,0.98}{0,1.72}
+\segm{G1}{0.09,0.9}{0.43,0.9}\segm{G2}{0.57,0.9}{0.91,0.9}\segm{H}{0.13,1.64}{0.40,1.04}\segm{I}{0.5,1.70}{0.5,1.02}
+\segm{J}{0.87,1.64}{0.60,1.04}\segm{K}{0.13,0.16}{0.40,0.76}\segm{L}{0.87,0.16}{0.60,0.76}\segm{M}{0.5,0.10}{0.5,0.78}
+\newcommand{\digito}[2]{\begin{scope}[shift={(#1,0)}]
+ \fill[black!82,rounded corners=0.6pt] (-0.22,-0.22) rectangle (1.22,2.02);
+ \foreach \s in {A1,A2,B,C,D1,D2,E,F,G1,G2,H,I,J,K,L,M} \draw[black!55,line width=0.7pt] \csname sg\s\endcsname;
+ \foreach \s in {#2} \draw[red!90!orange,line width=1.15pt] \csname sg\s\endcsname;
+\end{scope}}
+\newcommand{\letN}{F,E,B,C,H,L}\newcommand{\letE}{A1,A2,F,E,D1,D2,G1,G2}
+\newcommand{\letS}{A1,A2,F,C,D1,D2,G1,G2}\newcommand{\letO}{A1,A2,B,C,D1,D2,E,F}
+
+\begin{document}
+\renewcommand{\IEEEkeywordsname}{Palabras clave}
+\title{Diseño y Montaje de un Anemómetro\\con Veleta sin Microcontrolador}
+\author{\IEEEauthorblockN{Maickol A. Fernández Obando}
+\IEEEauthorblockA{\textit{Escuela de Ingeniería Electrónica}\\
+\textit{Tecnológico de Costa Rica}\\
+Campus San Carlos\\
+unknownhuman@estudiantec.cr}
+\and
+\IEEEauthorblockN{Yerbis Vargas Morales}
+\IEEEauthorblockA{\textit{Escuela de Ingeniería Electrónica}\\
+\textit{Tecnológico de Costa Rica}\\
+Campus San Carlos\\
+yerbis67@estudiantec.cr}}
+\maketitle
+
+\begin{abstract}
+Se presenta la primera versión de un anemómetro con veleta diseñado para mostrar la velocidad y la dirección del viento sin microcontrolador. Un LM2907 convierte en tensión la frecuencia de giro de las copas, un ADC0801 la digitaliza y dos EPROM 27C256 la traducen a cuatro dígitos. Ocho sensores alrededor de la veleta direccionan otras cuatro EPROM, que escriben el punto cardinal en dos displays de 16 segmentos. El sistema se montó en protoboard con piezas impresas en 3D: la dirección funcionó, pero no se logró poner en marcha el LM2907 y se dañaron unas tres unidades. Para entender el fallo se leyeron las conexiones y las memorias de los archivos de diseño y se simuló el conversor en ngspice. Una causa basta para que no haya salida: el LM2907 de ocho terminales necesita una señal que cruce por cero y la prevista en el diseño varía entre 0 y \qty{5}{\volt}. Con un condensador y una resistencia, la simulación recupera la salida prevista. El análisis muestra además que la lectura sería el \qty{79}{\percent} de la supuesta, que las dos EPROM de velocidad están desalineadas en 19 códigos y que un condensador de salida impide que la lectura baje. Se propone una corrección para cada problema. Los resultados numéricos son de cálculo y simulación.
+\end{abstract}
+\begin{IEEEkeywords}
+anemómetro de copas, veleta, convertidor de frecuencia a tensión, LM2907, ADC0801, EPROM, ngspice
+\end{IEEEkeywords}
+
+\section{Introducción}
+Un anemómetro mide la velocidad del viento y una veleta indica su dirección. El proyecto de curso que origina este trabajo~\cite{enunciado} pide construir una maqueta con ambos, obtener de ella señales eléctricas y mostrar los dos valores en displays, sin variaciones abruptas debidas al ruido. Las palabras clave del enunciado sugieren el camino: sensores ópticos, un convertidor de frecuencia a tensión, un convertidor analógico a digital y memorias EEPROM.
+
+El sistema descrito aborda esas funciones con circuitos integrados de función fija y memorias programadas como tablas. La velocidad y la dirección se resuelven por separado, cada una en su propio archivo de Proteus. Los aportes de este artículo son:
+\begin{itemize}
+\item el modelo de la cadena de velocidad, desde el giro de las copas hasta el número mostrado;
+\item la decodificación de la dirección en letras, comprobada en las 256 combinaciones de los ocho sensores;
+\item la verificación de los archivos de diseño a partir de sus propias conexiones y del contenido de las EPROM;
+\item el montaje en protoboard con la maqueta impresa en 3D, en el que funcionó la dirección pero no la velocidad;
+\item una explicación del fallo del conversor, los demás errores encontrados y la forma de corregirlos.
+\end{itemize}
+
+\section{Diseño}
+\subsection{Arquitectura}
+La Fig.~\ref{fig:bloques} resume el sistema. En el camino de velocidad, la información pasa de frecuencia a tensión, luego a un código de ocho bits y por último a cuatro dígitos decimales. En el de dirección no hay conversión analógica: cada sensor es un bit y el conjunto forma directamente la dirección de memoria.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}[font=\scriptsize,>={Stealth[length=2mm]},
+ b/.style={draw=azul,fill=azul!7,rounded corners=2pt,align=center,minimum height=9mm,inner xsep=2.6pt},
+ n/.style={b,draw=naranja,fill=naranja!9},node distance=6mm and 3.4mm]
+\node[b] (c) {Copas y\\sensor};
+\node[b,right=of c] (f) {Conversor F/V\\LM2907 (U2)};
+\node[b,right=of f] (a) {ADC0801\\(U3)};
+\node[b,right=of a] (e) {2 EPROM\\(U4, U1)};
+\node[b,right=of e] (d) {4 dígitos\\(m/s)};
+\node[n,below=of c] (v) {Veleta};
+\node[n,below=of f] (s) {8 sensores\\ópticos};
+\node[n,below=of e] (m) {4 EPROM\\(U1 a U4)};
+\node[n,below=of d] (l) {2 letras\\(N, NE...)};
+\draw[->] (c)--(f); \draw[->] (f)--(a); \draw[->] (a)--(e); \draw[->] (e)--(d);
+\draw[->] (v)--(s); \draw[->] (s)--node[above]{8 bits}(m); \draw[->] (m)--(l);
+\end{tikzpicture}
+\caption{Diagrama de bloques: camino de velocidad (arriba) y de dirección (abajo). Cada archivo numera sus integrados por separado.}\label{fig:bloques}
+\end{figure}
+
+\begin{figure*}[!t]
+\centering
+\begin{circuitikz}[scale=0.80,transform shape,line width=0.5pt,font=\small]
+\ctikzset{resistors/scale=0.6,capacitors/scale=0.55,bipoles/thickness=1.2,grounds/scale=0.8}
+% LM2907
+\draw[fill=azul!6] (0,-1.5) rectangle (3.2,1.6); \node at (1.6,0.55) {U2}; \node at (1.6,0.1) {LM2907-8};
+\node[right] at (0,1.0) {T$+$}; \node[above] at (0.7,-1.5) {CP1}; \node[above] at (2.3,-1.5) {CP2}; \node[below] at (0.9,1.6) {V$+$}; \node[below] at (2.3,1.6) {C};
+\node[left] at (3.2,0.3) {E}; \node[left] at (3.2,-0.6) {IN$-$};
+\draw (-1.0,1.0) node[ocirc]{} node[left,align=right]{sensor de\\las copas, $f$} -- (0,1.0);
+\draw (0.9,1.6) -- (0.9,1.9) -- (2.3,1.9) -- (2.3,1.6); \draw (1.6,1.9) node[circ]{} -- (1.6,2.05) node[vcc]{+12 V};
+\draw (0,-0.6) node[right]{GND} -- (-0.5,-0.6) node[ground]{};
+\draw (0.7,-1.5) -- (0.7,-1.8) to[C,l_={$C_2$ 100n}] (0.7,-3.3) node[ground]{};
+\draw (2.3,-1.5) -- (2.3,-1.8) node[circ]{} to[R,l_={$R_2$ 52k}] (2.3,-3.3) node[ground]{};
+\draw (2.3,-1.8) -- (3.5,-1.8) to[eC,l={$C_1$ 10$\mu$}] (3.5,-3.3) node[ground]{};
+\draw (3.2,-0.6) -- (3.7,-0.6) -- (3.7,0.3); \draw (3.2,0.3) -- (3.7,0.3) node[circ]{} -- (5.1,0.3) node[circ]{} -- (6.7,0.3) node[circ]{} -- (8.0,0.3);
+\node[above] at (4.4,0.3) {$V_O$};
+\draw (5.1,0.3) to[R,l_={$R_1$ 50k}] (5.1,-1.5) node[ground]{};
+\draw[naranja] (6.7,0.3) to[eC,l_={$C_4$ 10m}] (6.7,-1.5) node[ground]{};
+% ADC
+\draw[fill=azul!6] (8.0,-2.2) rectangle (10.8,1.6); \node at (9.4,1.2) {U3}; \node at (9.4,0.78) {ADC0801};
+\node[right] at (8.0,0.3) {VIN$+$}; \node[right] at (8.0,-0.6) {CLK R}; \node[right] at (8.0,-1.7) {CLK IN};
+\draw (8.0,-0.6) -- (7.6,-0.6) to[R,l_={100}] (7.6,-1.7) node[circ]{}; \draw (7.6,-1.7) -- (8.0,-1.7); \draw (7.6,-1.7) to[C,l_={$C_3$ 1n}] (7.6,-3.0) node[ground]{};
+\draw (9.55,-2.2) node[above,font=\footnotesize]{$\negado{\mathrm{WR}}$} -- (9.55,-2.6) -- (10.35,-2.6) -- (10.35,-2.2) node[above,font=\footnotesize]{$\negado{\mathrm{INTR}}$};
+\draw (9.95,-2.6) node[circ]{} -- (9.95,-2.95) node[ocirc]{} node[below]{generador de 10 Hz};
+\draw (9.4,1.6) -- (9.4,1.8) node[vcc]{+5 V};
+% bus y EPROM
+\draw[line width=1.3pt] (10.8,0) -- (11.6,0); \draw (11.05,-0.18) -- (11.3,0.18); \node[above] at (11.18,0.15) {8}; \node[below] at (11.18,-0.12) {$n$};
+\draw[line width=1.3pt] (11.6,1.05) -- (11.6,-1.45);
+\foreach \y/\u/\t/\a/\b in {1.05/U4/enteros/B4 a B7/B0 a B3,-1.45/U1/decimales/E a H/A a D}{
+ \draw[line width=1.3pt] (11.6,\y) -- (12.2,\y);
+ \draw[fill=azul!6] (12.2,\y-0.85) rectangle (14.6,\y+0.85); \node at (13.4,\y+0.45) {\u}; \node at (13.4,\y) {27C256}; \node at (13.4,\y-0.45) {(\t)};
+ \draw[line width=1.0pt] (14.6,\y+0.4) -- (15.6,\y+0.4); \draw[line width=1.0pt] (14.6,\y-0.4) -- (15.6,\y-0.4);
+ \draw (14.98,\y+0.25) -- (15.18,\y+0.55); \draw (14.98,\y-0.55) -- (15.18,\y-0.25); \node[above,font=\scriptsize] at (15.08,\y+0.5) {4}; \node[below,font=\scriptsize] at (15.08,\y-0.5) {4};
+ \draw[fill=azul!6] (15.6,\y-0.85) rectangle (17.7,\y+0.85); \node[align=center] at (16.65,\y) {2 dígitos\\BCD};}
+\node[right,align=left] at (17.8,1.05) {decenas y\\unidades}; \node[right,align=left] at (17.8,-1.45) {décimas y\\centésimas};
+\end{circuitikz}
+\caption{Cadena de velocidad con los valores del archivo de diseño. $C_4$, en naranja, impide que la lectura baje (Sección~\ref{sec:resp}). Se omiten los LED de prueba de las salidas del ADC y las entradas fijas a tierra. Resistencias en ohmios y condensadores en faradios.}\label{fig:velocidad}
+\end{figure*}
+
+\subsection{De la velocidad a la frecuencia}
+El diseño supone un pulso por vuelta. Si las copas giran con radio $r$ y su velocidad tangencial es $v$, la frecuencia es
+\begin{equation}
+f=\frac{v}{2\pi r}.
+\label{eq:frec}
+\end{equation}
+También supone $r=\qty{50}{\milli\metre}$, de modo que \qty{1}{\metre\per\second} equivale a \qty{3,2}{\hertz} y el máximo previsto de \qty{20}{\metre\per\second}, a \qty{64}{\hertz}. La escala identifica $v$ con la velocidad del viento. En un anemómetro de copas ambas son proporcionales pero no iguales, y la relación se obtiene por calibración~\cite{pedersen}.
+
+\subsection{Conversor de frecuencia a tensión}
+En cada pulso, el LM2907~\cite{lm2907} transfiere a $R_2$ una carga fija que depende de $C_2$ (Fig.~\ref{fig:velocidad}). La tensión media y su rizado de pico a pico son
+\begin{align}
+V_O&=K\,V_{CC}\,C_2R_2\,f=(\qty{62,4}{\milli\volt\per\hertz})\,f, \label{eq:fv}\\
+\Delta V&=\frac{V_{CC}}{2}\,\frac{C_2}{C_1}\left(1-\frac{V_{CC}\,C_2\,f}{I_2}\right), \label{eq:rizado}
+\end{align}
+con $V_{CC}=\qty{12}{\volt}$, $K\approx 1$ e $I_2=\qty{180}{\micro\ampere}$ típicos. $C_1$ filtra la salida con una constante de tiempo $R_2C_1=\qty{0,52}{\second}$. La frecuencia máxima, $I_2/(C_2V_{CC})=\qty{150}{\hertz}$, supera con holgura los \qty{64}{\hertz} previstos. El transistor interno se conecta como seguidor de emisor sobre $R_1$ y entrega $V_O$ con baja impedancia.
+
+\subsection{Digitalización y tablas}
+El ADC0801~\cite{adc0801} trabaja con la entrada $V_{\mathrm{REF}}/2$ libre, de modo que su escala completa es la alimentación de \qty{5}{\volt} y el código vale $n\approx 256\,V_O/\qty{5}{\volt}$. Ese código direcciona a la vez dos 27C256~\cite{eprom}. Una contiene la parte entera y la otra las centésimas, ambas con dos dígitos BCD por byte. Así, la división y la conversión a decimal quedan resueltas en la tabla, que asigna \qty{20}{\metre\per\second} a la escala completa:
+\begin{equation}
+\ell\approx\frac{20}{256}\,n\quad(\unit{\metre\per\second}).
+\label{eq:tabla}
+\end{equation}
+Cada código equivale a \qty{0,08}{\metre\per\second}, por lo que el cuarto dígito no representa resolución real.
+
+\subsection{Dirección}
+Ocho sensores, separados \ang{45}, producen las líneas S1 a S8, que son los ocho bits bajos de la dirección de cuatro 27C256. U1 y U2 controlan los 16 segmentos de la primera letra, y U3 y U4, los de la segunda. Solo se programaron nueve direcciones: ningún sensor activo y cada uno de los ocho por separado. La Fig.~\ref{fig:letras} se dibujó a partir del contenido de las memorias.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}[x=5.2mm,y=5.2mm,font=\scriptsize]
+\foreach \i/\n/\h/\a/\b in {0/N/01/\letN/{},1/NE/02/\letN/\letE,2/E/04/\letE/{},3/SE/08/\letS/\letE,4/S/10/\letS/{},5/SO/20/\letS/\letO,6/O/40/\letO/{},7/NO/80/\letN/\letO}{
+ \pgfmathtruncatemacro{\c}{mod(\i,4)}\pgfmathtruncatemacro{\f}{\i/4}\pgfmathtruncatemacro{\s}{\i+1}
+ \begin{scope}[shift={(\c*4.0,-\f*3.9)}]
+ \edef\tmp{\noexpand\digito{0}{\a}\noexpand\digito{1.5}{\b}}\tmp
+ \node at (1.25,-0.75) {S\s\ (\texttt{\h}): \n};
+ \end{scope}}
+\end{tikzpicture}
+\caption{Contenido de las EPROM de dirección. Se indican el sensor activo, la dirección de memoria en hexadecimal y el punto cardinal (O es oeste).}\label{fig:letras}
+\end{figure}
+
+Las memorias se programaron para displays de ánodo común, en los que un segmento enciende con nivel bajo. Una versión anterior usaba cátodo común. El cambio tiene una ventaja: un byte sin programar vale \texttt{FF}~\cite{eprom} y ahora apaga el display, mientras que antes encendía todos los segmentos.
+
+\section{Maqueta y montaje}\label{sec:montaje}
+\begin{figure*}[!t]
+\centering
+\includegraphics[height=4.2cm]{figuras/veleta.jpg}\hfill\includegraphics[height=4.2cm]{figuras/copas.jpg}\hfill\includegraphics[height=4.2cm]{figuras/sensor.jpg}
+\caption{Maqueta. Izquierda: veleta y plataforma con los ocho sensores de dirección; se distinguen las marcas de sur (S) y oeste (O). Centro: copas, disco y placa de montaje. Derecha: módulo del sensor de velocidad, bajo el disco.}\label{fig:maqueta}
+\end{figure*}
+
+La maqueta (Fig.~\ref{fig:maqueta}) se imprimió en 3D. La veleta gira sobre un tubo y lleva cinta negra en las aletas. Alrededor hay ocho módulos ópticos reflexivos, cada uno con su potenciómetro de ajuste. Un noveno módulo mira desde abajo un disco solidario con las copas. La veleta tiene un agujero de \qty{26}{\milli\metre}. La plataforma de los sensores es una placa de \qty{150}{\milli\metre} de lado con un eje de \qty{25}{\milli\metre}, a la que se le recortaron las esquinas. Las copas, los discos de unión y su placa de montaje proceden de un modelo de terceros, cuyos archivos no conservan el enlace de origen.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}
+\node[inner sep=0pt,anchor=south west] (im) {\includegraphics[width=0.96\columnwidth]{figuras/protoboard.jpg}};
+\begin{scope}[x={(im.south east)},y={(im.north west)}]
+\marca{0.621}{0.945}{1}\marca{0.851}{0.888}{2}\marca{0.222}{0.708}{3}\marca{0.450}{0.708}{3}
+\marca{0.822}{0.708}{4}\marca{0.720}{0.533}{5}
+\marca{0.205}{0.352}{6}\marca{0.855}{0.357}{6}\marca{0.195}{0.143}{6}\marca{0.855}{0.165}{6}
+\marca{0.482}{0.352}{7}\marca{0.478}{0.160}{7}\marca{0.155}{0.398}{8}
+\marca{0.395}{0.522}{9}\marca{0.690}{0.703}{9}
+\end{scope}
+\end{tikzpicture}
+\caption{Montaje en protoboard. 1:~componentes del conversor F/V; 2:~ADC; 3:~EPROM de enteros y decimales; 4:~integrado de 16 terminales junto a los displays; 5:~displays de velocidad; 6:~EPROM de dirección; 7:~displays de 16 segmentos; 8:~integrados de entrada de los sensores; 9:~espacios cableados sin integrado.}\label{fig:proto}
+\end{figure}
+
+El circuito se montó en protoboard (Fig.~\ref{fig:proto}); las fotografías son del 13 de noviembre de 2023. Los rótulos de las EPROM coinciden con los nombres usados en los archivos. En las fotografías, el montaje está sin alimentar e incompleto. Los cuatro dígitos BCD necesitan cuatro decodificadores y junto a los displays solo hay un integrado de 16 terminales; los otros espacios tienen el cableado puesto y el integrado ausente. Tampoco está el LM2907. La Tabla~\ref{tab:montaje} resume las diferencias con los archivos.
+
+\begin{table}[!t]
+\caption{Archivos de diseño frente al montaje}\label{tab:montaje}
+\centering\footnotesize
+\begin{tabularx}{\columnwidth}{@{}>{\raggedright\arraybackslash}p{0.25\columnwidth}YY@{}}
+\toprule
+\textbf{Aspecto} & \textbf{Archivos} & \textbf{Montaje} \\ \midrule
+Velocidad & 4 dígitos con decodificador interno & 4 displays 5011AS de 7 segmentos \\ \addlinespace
+Dirección & 2 displays de 16 segmentos y uno de prueba & 2 displays de 16 segmentos \\ \addlinespace
+Señal de las copas & Reloj digital de 60 Hz & Sensor bajo el disco \\ \addlinespace
+Señales de la veleta & 8 niveles lógicos manuales & 8 sensores y 2 integrados de entrada \\ \addlinespace
+Resistencias de los segmentos de letras & 32 de 330 $\Omega$, de cada segmento a tierra & 1 por display, en el terminal común \\ \addlinespace
+LED en el ADC & 8, de prueba & No se montaron \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+El enunciado pide ocho displays de siete segmentos, cuatro para cada magnitud. La dirección se resolvió con dos displays alfanuméricos porque las letras N, S, E y O se leen sin ambigüedad, a diferencia de lo que ocurre con siete segmentos, donde la N no puede representarse bien y la S y la O se confunden con 5 y 0.
+
+En las pruebas, \textbf{la dirección funcionó}: los displays mostraron el punto cardinal que señalaba la veleta. \textbf{La velocidad no funcionó}: no se logró que el LM2907 entregara una tensión proporcional a la frecuencia y se dañaron unas tres unidades. Sin esa tensión, el resto de la cadena no pudo probarse con las copas. No se registraron mediciones, por lo que las secciones siguientes buscan las causas en los archivos de diseño y en la simulación.
+
+\section{Metodología de validación}\label{sec:metodo}
+Las conexiones y los valores se leyeron de los archivos de Proteus con un programa, para que los resultados correspondan al circuito dibujado y no a una transcripción. El contenido de las memorias se leyó de los mismos archivos binarios que carga cada esquemático. La Tabla~\ref{tab:ensayos} reúne los ensayos.
+
+\begin{table}[!t]
+\caption{Ensayos y número de comprobaciones}\label{tab:ensayos}
+\centering\footnotesize
+\begin{tabularx}{\columnwidth}{@{}lYr@{}}
+\toprule
+\textbf{Ensayo} & \textbf{Condiciones} & \textbf{N.º} \\ \midrule
+Conexiones & Valores y nodos de ambos esquemáticos & 167 \\
+EPROM de velocidad & Dígitos BCD válidos en los 256 códigos & 256 \\
+EPROM de dirección & 256 combinaciones de los 8 sensores & 256 \\
+Conversor F/V & 1 a 20 m/s, con los valores del archivo y corregidos & 40 \\
+Entrada del LM2907 & Señal de 0 a 5 V directa y con acoplo & 5 \\
+Cambio de velocidad & 5, 15 y 5 m/s con tres valores de $C_4$ & 3 \\ \midrule
+\textbf{Total} & & \textbf{727} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+El conversor se simuló en ngspice~\cite{ngspice} con un modelo funcional del LM2907: una corriente de \qty{180}{\micro\ampere} carga y descarga $C_2$ entre $V_{CC}/4$ y $3V_{CC}/4$, su copia alimenta $R_2$ y $C_1$, y el seguidor de emisor entrega hasta \qty{10}{\milli\ampere}, el valor típico, sin poder absorber corriente. Salvo en los ensayos de entrada, que usan los umbrales típicos de $\pm$\qty{25}{\milli\volt}, el modelo cuenta todos los pulsos. No incluye la temperatura ni la dispersión de $K$. La lectura se calculó con la cuantización ideal del ADC y las tablas reales. Por último, el radio de giro de las copas se midió en el modelo 3D: se ajustó una esfera a cada copa y se buscó el eje de simetría de \ang{120}.
+
+\section{Resultados}\label{sec:res}
+\subsection{Dirección}
+El contenido de las memorias concuerda con lo observado en el montaje: las ocho direcciones producen las letras correctas y las otras 248 combinaciones dejan los displays apagados. Entre estas últimas están los ocho casos en que se activan dos sensores vecinos: si la veleta cubre dos a la vez, la dirección desaparece en lugar de mostrar la más próxima. Basta con programar esas ocho direcciones para evitarlo, sin cambiar el circuito.
+
+\subsection{Conversor}
+La Tabla~\ref{tab:vel} compara \eqref{eq:fv} con la simulación. Si el conversor cuenta todos los pulsos, la tensión media difiere en menos del \qty{0,02}{\percent} y el rizado sigue a \eqref{eq:rizado} con un error menor que \qty{0,4}{\milli\volt}. Ese rizado, de hasta \qty{59}{\milli\volt}, equivale a tres códigos del ADC. A velocidad constante, y con las dos EPROM alineadas, la lectura oscila entre 0,09 y \qty{0,26}{\metre\per\second}: los dos últimos dígitos no permanecen quietos.
+
+\begin{table}[!t]
+\caption{Cadena de velocidad con los valores del archivo}\label{tab:vel}
+\centering\footnotesize
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+$\boldsymbol{v}$ & $\boldsymbol{f}$ & \multicolumn{2}{c}{$\boldsymbol{V_O}$ \textbf{(V)}} & \textbf{Rizado} & \textbf{Lectura} \\
+\textbf{(m/s)} & \textbf{(Hz)} & \textbf{Ec.~\eqref{eq:fv}} & \textbf{Sim.} & \textbf{(mV)} & \textbf{(m/s)} \\ \midrule
+1 & 3,2 & 0,199 & 0,199 & 58,6 & 0,77 a 0,99* \\
+5 & 15,9 & 0,993 & 0,993 & 53,4 & 3,99 a 4,23* \\
+10 & 31,8 & 1,986 & 1,986 & 47,0 & 7,99 a 8,25* \\
+15 & 47,7 & 2,979 & 2,979 & 40,6 & 12,17 a 12,42 \\
+20 & 63,7 & 3,973 & 3,973 & 34,2 & 16,41 a 16,50 \\
+\bottomrule
+\multicolumn{6}{@{}l@{}}{\scriptsize *Con los enteros del diseño final, 0,99, 3,99 y 7,99 suman 1 m/s.}
+\end{tabular}
+\end{table}
+
+\subsection{Escala}
+La lectura es menor que la velocidad en todo el intervalo (Fig.~\ref{fig:lectura}). Al combinar \eqref{eq:frec}, \eqref{eq:fv} y \eqref{eq:tabla},
+\begin{equation}
+\frac{\ell}{v}=\frac{\qty{20}{\metre\per\second}}{\qty{5}{\volt}}\cdot\frac{V_{CC}\,C_2R_2}{2\pi r}=0{,}79 .
+\label{eq:escala}
+\end{equation}
+La causa es la alimentación. Las tablas asignan \qty{5}{\volt} a \qty{64}{\hertz}, y la resistencia que cumple esa condición es $\qty{5}{\volt}/(V_{CC}\,C_2\cdot\qty{64}{\hertz})$: \qty{52}{\kilo\ohm} con \qty{15}{\volt}, pero \qty{65}{\kilo\ohm} con los \qty{12}{\volt} del archivo.
+
+Hay una segunda diferencia. En el modelo 3D, el centro de las copas gira a \qty{55,1}{\milli\metre} del eje y no a \qty{50}{\milli\metre}, así que la frecuencia es menor que la supuesta y la relación baja a 0,72. Con $R_2=\qty{72,2}{\kilo\ohm}$ se corrigen ambos efectos. El error que queda no pasa de \qty{0,62}{\metre\per\second} hasta \qty{18}{\metre\per\second} y llega a \qty{0,87}{\metre\per\second} a 19; proviene sobre todo de las tablas, que no siguen con exactitud a \eqref{eq:tabla} y llegan a 20,00 antes del final de la escala.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=\columnwidth,height=5.4cm,xmin=0,xmax=20.5,ymin=0,ymax=25,ytick={0,5,10,15,20},
+ xlabel={Velocidad de las copas $v$ (m/s)},ylabel={Lectura (m/s)},legend pos=north west]
+\addplot[black,densely dotted,line width=0.9pt,domain=0:20.5,samples=2]{x}; \addlegendentry{Ideal}
+\addplot[azul,only marks,mark=*,mark size=1.5pt] table[x=v,y=corregido]{datos/lectura.dat}; \addlegendentry{$R_2$ corregida}
+\addplot[naranja,line width=0.8pt,mark=square*,mark size=1.3pt] table[x=v,y=archivo]{datos/lectura.dat}; \addlegendentry{Archivo, $r=50$ mm}
+\addplot[naranja,densely dashed,line width=0.8pt,mark=triangle*,mark size=1.6pt,mark options={solid}] table[x=v,y=rotor]{datos/lectura.dat}; \addlegendentry{Archivo, $r=55{,}1$ mm}
+\end{axis}
+\end{tikzpicture}
+\caption{Lectura media con las EPROM alineadas. La serie corregida usa $R_2=\qty{72,2}{\kilo\ohm}$ y el radio medido en el modelo 3D.}\label{fig:lectura}
+\end{figure}
+
+Un valor fijo tampoco basta en la práctica. La hoja de datos admite $K$ entre 0,9 y 1,1; si se suman tolerancias del \qty{1}{\percent} en $R_2$ y del \qty{5}{\percent} en $C_2$, la escala puede variar entre $-15$ y \qty{+17}{\percent}. Conviene formar $R_2$ con una resistencia fija y un potenciómetro, y ajustarla frente a un anemómetro de referencia. Ese ajuste absorbe también la relación entre la velocidad de las copas y la del viento.
+
+\subsection{Alineación de las EPROM}
+Los decimales vuelven a cero en el código 13, pero la tabla de enteros del diseño final pasa a 1 en el código 12. La lectura avanza entonces de 0,92 a 1,99 y retrocede a 1,08 (Fig.~\ref{fig:eprom}). El adelanto se repite en cada cambio de entero: son 19 de los 256 códigos, todos con \qty{1}{\metre\per\second} de más. Por el rizado, la lectura entra y sale de uno de ellos en 6 de las 20 velocidades simuladas, justo la variación abrupta que el enunciado pide evitar.
+
+El archivo anterior de la misma tabla, \texttt{SPEED6.BIN}, difiere del final solo en esos 19 códigos y está alineado con los decimales: con él, la lectura nunca retrocede. Hay entonces dos correcciones, que solo difieren en \qty{0,01}{\metre\per\second}: volver a \texttt{SPEED6.BIN} o conservar los enteros y cambiar 99 por 00 en esos 19 códigos de la tabla de decimales.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=\columnwidth,height=4.5cm,xmin=0,xmax=52,ymin=0,ymax=5.4,xtick={0,12,24,36,49},
+ xlabel={Código del ADC $n$},ylabel={Lectura (m/s)},legend pos=north west]
+\addplot[naranja,line width=0.8pt,restrict x to domain=0:52] table[x=k,y=final]{datos/eprom.dat}; \addlegendentry{Enteros del diseño final}
+\addplot[azul,only marks,mark=*,mark size=0.9pt,restrict x to domain=0:52] table[x=k,y=anterior]{datos/eprom.dat}; \addlegendentry{Enteros de \texttt{SPEED6.BIN}}
+\end{axis}
+\end{tikzpicture}
+\caption{Lectura de cada código al inicio de la escala. Los picos se repiten hasta el código 236.}\label{fig:eprom}
+\end{figure}
+
+\subsection{Respuesta y condensador de salida}\label{sec:resp}
+En el archivo, $C_4$ vale \qty{10}{\milli\farad}. El seguidor de emisor puede cargarlo, pero no descargarlo: al bajar la velocidad, la única salida de la carga es $R_1$, con $R_1C_4=\qty{500}{\second}$. La Fig.~\ref{fig:escalon} muestra el efecto. Al pasar de 5 a \qty{15}{\metre\per\second}, la salida completa el \qty{90}{\percent} del cambio en \qty{1,8}{\second}; en sentido contrario tardaría unos \qty{7,6}{\minute}. El circuito se comporta como un detector de máximos y oculta el rizado, lo que hace parecer estable la simulación.
+
+Es probable que el valor previsto fuera \qty{10}{\micro\farad}. Con él, la respuesta es de unos \qty{1,2}{\second} al subir y \qty{1,1}{\second} al bajar, igual que sin $C_4$, y tampoco reduce el rizado de forma apreciable. Lo más simple es eliminarlo. El rizado se controla con $C_1$, a cambio de tiempo de respuesta: con \qty{22}{\micro\farad} baja a \qty{0,10}{\metre\per\second} y el \qty{90}{\percent} del cambio se alcanza en \qty{2,6}{\second}.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=\columnwidth,height=4.6cm,xmin=0,xmax=16,ymin=0,ymax=4.6,
+ xlabel={Tiempo (s)},ylabel={$V_O$ (V)},legend pos=north west,legend columns=3]
+\addplot[black,densely dotted,line width=0.8pt] table[x=t,y=ref]{datos/escalon.dat}; \addlegendentry{Valor final}
+\addplot[azul,line width=0.6pt] table[x=t,y=sin]{datos/escalon.dat}; \addlegendentry{Sin $C_4$}
+\addplot[naranja,line width=0.9pt] table[x=t,y=m10]{datos/escalon.dat}; \addlegendentry{$C_4$ del archivo}
+\end{axis}
+\end{tikzpicture}
+\caption{Respuesta del conversor cuando la velocidad pasa de 5 a \qty{15}{\metre\per\second} y vuelve a 5.}\label{fig:escalon}
+\end{figure}
+
+\section{Del archivo al circuito real}\label{sec:real}
+\subsection{Por qué no arrancó el conversor}
+La versión de ocho terminales del LM2907 tiene una entrada unida internamente a tierra, y la señal debe pasar por encima y por debajo de tierra para que el circuito la cuente~\cite{lm2907}. Los umbrales típicos son de $\pm$\qty{25}{\milli\volt}. Un sensor con salida lógica varía entre 0 y \qty{5}{\volt}: supera el umbral positivo una vez y nunca vuelve a cruzar el negativo. En la simulación de la Fig.~\ref{fig:entrada}, la salida cae a cero aunque las copas giren a \qty{5}{\metre\per\second}. Esta causa basta para que un integrado sano parezca averiado.
+
+La solución es un condensador de \qty{1}{\micro\farad} en serie y \qty{10}{\kilo\ohm} a tierra, que centran la señal en cero. Con ellos, la salida coincide con \eqref{eq:fv} entre 1 y \qty{20}{\metre\per\second}, con una diferencia menor que el \qty{0,02}{\percent}. La otra opción es la versión de 14 terminales, que permite fijar el umbral.
+
+\begin{figure}[!t]
+\centering
+\begin{circuitikz}[scale=0.80,transform shape,line width=0.5pt,font=\small]
+\ctikzset{resistors/scale=0.6,capacitors/scale=0.55,bipoles/thickness=1.2,grounds/scale=0.8}
+\draw (0,0) node[ocirc]{} node[left,align=right]{sensor\\0 a 5 V} -- (0.5,0) to[C,l={1$\mu$}] (2.3,0) node[circ]{} -- (4.0,0);
+\draw (2.3,0) to[R,l={10k}] (2.3,-1.5) node[ground]{};
+\draw[fill=azul!6] (4.0,-1.2) rectangle (6.4,0.6); \node[right] at (4.0,0) {T$+$}; \node at (5.45,-0.1) {U2}; \node at (5.2,-0.65) {LM2907-8};
+\end{circuitikz}\\[1mm]
+\begin{tikzpicture}
+\begin{axis}[width=\columnwidth,height=4.0cm,xmin=0,xmax=6,ymin=-0.05,ymax=1.5,
+ xlabel={Tiempo (s)},ylabel={$V_O$ (V)},legend pos=north west,legend columns=2]
+\addplot[azul,line width=0.7pt] table[x=t,y=acoplada]{datos/entrada.dat}; \addlegendentry{Con acoplo}
+\addplot[naranja,line width=0.9pt] table[x=t,y=directa]{datos/entrada.dat}; \addlegendentry{Directa, como en el archivo}
+\end{axis}
+\end{tikzpicture}
+\caption{Entrada propuesta y simulación del conversor a \qty{5}{\metre\per\second}. Se supuso una resistencia de salida de \qty{10}{\kilo\ohm} en el sensor.}\label{fig:entrada}
+\end{figure}
+
+Lo anterior explica la falta de salida, pero no el daño. Los \qty{12}{\volt} de alimentación y los \qty{5}{\volt} de entrada quedan lejos del límite absoluto de \qty{28}{\volt}, así que la causa debe buscarse fuera de los valores del esquemático, por ejemplo en un error de conexión. Sin mediciones no puede determinarse, ni tampoco descartar que alguna unidad estuviera sana.
+
+\subsection{Marca del disco y protección del ADC}
+$C_2$ necesita $V_{CC}C_2/(2I_2)=\qty{3,3}{\milli\second}$ para cargarse y otro tanto para descargarse. A \qty{64}{\hertz}, la marca del disco debe ocupar entonces al menos el \qty{21}{\percent} de la vuelta, y lo mismo el resto. Con una marca del \qty{10}{\percent}, la tensión simulada a \qty{20}{\metre\per\second} se queda en el \qty{47}{\percent} de la prevista.
+
+A la frecuencia máxima, el conversor puede entregar \qty{9,4}{\volt}, mientras que el ADC solo admite \qty{0,3}{\volt} por encima de su alimentación~\cite{adc0801}. Una resistencia en serie y un diodo hacia los \qty{5}{\volt} lo protegen de pulsos espurios.
+
+\subsection{Reloj del ADC}
+La red de reloj tiene \qty{100}{\ohm} y \qty{1}{\nano\farad}. Con los umbrales típicos de la hoja de datos,
+\begin{equation}
+f_{\mathrm{CLK}}=\frac{1}{RC\ln\!\left(\dfrac{V_{CC}-V_{T-}}{V_{CC}-V_{T+}}\cdot\dfrac{V_{T+}}{V_{T-}}\right)}\approx\qty{9,4}{\mega\hertz},
+\label{eq:clk}
+\end{equation}
+más de seis veces el máximo de \qty{1,46}{\mega\hertz}. Además, la salida CLK~R solo garantiza \qty{360}{\micro\ampere}, por lo que es posible que ni siquiera oscile con esa carga. La simulación no lo refleja porque el modelo usa un reloj interno de \qty{640}{\kilo\hertz}. Con \qty{10}{\kilo\ohm}, el valor recomendado, y \qty{150}{\pico\farad} se obtienen \qty{626}{\kilo\hertz}.
+
+El archivo inicia cada conversión con un generador de \qty{10}{\hertz}. En un equipo autónomo, $\negado{\mathrm{INTR}}$ puede realimentar a $\negado{\mathrm{WR}}$ para que el ADC convierta de forma continua, pero necesita un pulso bajo inicial al encender~\cite{adc0801}.
+
+\subsection{Corriente de los segmentos}
+En el archivo de dirección, cada salida de EPROM va directa a un segmento y tiene además \qty{330}{\ohm} a tierra (Fig.~\ref{fig:segmentos}a). Esas resistencias no limitan la corriente del segmento encendido. Peor aún, para apagarlo la memoria debe sostener el nivel alto sobre \qty{330}{\ohm}: a \qty{2,4}{\volt} son \qty{7,3}{\milli\ampere}, 18 veces los \qty{400}{\micro\ampere} que garantiza~\cite{eprom}. En la práctica, los segmentos apagados podrían verse encendidos.
+
+El montaje lo resuelve de otro modo, con una sola resistencia de \qty{330}{\ohm} en el terminal común (Fig.~\ref{fig:segmentos}b). Con una caída supuesta de \qty{2}{\volt} por segmento, la corriente total es de unos \qty{7,7}{\milli\ampere} y cada salida absorbe entre 1,0 y \qty{1,3}{\milli\ampere}, dentro de los \qty{2,1}{\milli\ampere} de la hoja de datos. El inconveniente es que el brillo depende de cuántos segmentos se enciendan: 6 en la N y 8 en las demás letras. En los displays de siete segmentos, montados igual, la diferencia es mayor, de 2 segmentos en el 1 a 7 en el 8. Una resistencia en serie con cada segmento iguala el brillo (Fig.~\ref{fig:segmentos}c).
+
+\begin{figure}[!t]
+\centering
+\begin{circuitikz}[scale=0.80,transform shape,line width=0.5pt,font=\small]
+\ctikzset{resistors/scale=0.6,diodes/scale=0.55,bipoles/thickness=1.2,grounds/scale=0.8}
+% a) archivo
+\draw[fill=naranja!8] (0,-0.5) rectangle (1.0,0.5); \node[align=center,font=\footnotesize] at (0.5,0) {EP-\\ROM};
+\draw (1.0,0) -- (1.9,0) node[circ]{}; \draw (1.9,2.3) node[vcc]{+5 V} to[leD] (1.9,0) to[R,l={330}] (1.9,-1.8) node[ground]{};
+\node at (1.1,-3.0) {(a) Archivo};
+% b) montaje
+\begin{scope}[shift={(3.4,0)}]
+\draw[fill=naranja!8] (0,-0.9) rectangle (1.0,0.5); \node[align=center,font=\footnotesize] at (0.5,-0.2) {EP-\\ROM};
+\draw (1.0,0) -- (1.5,0); \draw (1.0,-0.5) -- (2.7,-0.5) -- (2.7,0);
+\draw (2.1,3.2) node[vcc]{+5 V} to[R,l={330}] (2.1,1.6) node[circ]{}; \draw (1.5,1.6) -- (2.7,1.6);
+\draw (1.5,1.6) to[leD] (1.5,0); \draw (2.7,1.6) to[leD] (2.7,0); \node at (2.12,0.75) {$\cdots$};
+\node at (1.5,-3.0) {(b) Montaje};
+\end{scope}
+% c) recomendado
+\begin{scope}[shift={(7.5,0)}]
+\draw[fill=naranja!8] (0,-0.5) rectangle (1.0,0.5); \node[align=center,font=\footnotesize] at (0.5,0) {EP-\\ROM};
+\draw (1.0,0) -- (1.9,0) to[R,l_={$R$}] (1.9,1.5) ; \draw (1.9,3.0) node[vcc]{+5 V} to[leD] (1.9,1.5);
+\node at (1.1,-3.0) {(c) Recomendado};
+\end{scope}
+\end{circuitikz}
+\caption{Conexión de los segmentos de dirección. En (a) y (c) se dibuja uno de los 16; en (b), dos de los que comparten la resistencia.}\label{fig:segmentos}
+\end{figure}
+
+\subsection{Resumen de cambios}
+La Tabla~\ref{tab:cambios} reúne las correcciones. La primera es necesaria para que el conversor cuente los pulsos. Las tres siguientes corrigen el valor mostrado, y dos de ellas no requieren componentes nuevos. Al aplicar el valor de $R_2$, quitar $C_4$ y usar \texttt{SPEED6.BIN}, se obtiene la serie corregida de la Fig.~\ref{fig:lectura}.
+
+\begin{table}[!t]
+\caption{Cambios recomendados en los archivos de diseño}\label{tab:cambios}
+\centering\footnotesize
+\begin{tabularx}{\columnwidth}{@{}YY@{}}
+\toprule
+\textbf{Estado actual} & \textbf{Cambio} \\ \midrule
+Entrada del LM2907-8 sin cruce por cero & Condensador de \qty{1}{\micro\farad} y \qty{10}{\kilo\ohm} a tierra \\ \addlinespace
+Los enteros se adelantan en 19 códigos & Cargar \texttt{SPEED6.BIN} en U4 o corregir los decimales en U1 \\ \addlinespace
+La lectura es 0,79 veces la supuesta, o 0,72 con el rotor real & $R_2$ de unos \qty{72}{\kilo\ohm}, ajustable \\ \addlinespace
+$C_4=\qty{10}{\milli\farad}$ retiene la lectura & Quitarlo y filtrar con $C_1$ \\ \addlinespace
+Reloj del ADC fuera de límites & \qty{10}{\kilo\ohm} y \qty{150}{\pico\farad} \\ \addlinespace
+Conversión iniciada por un generador & Unir $\negado{\mathrm{INTR}}$ y $\negado{\mathrm{WR}}$, con pulso inicial \\ \addlinespace
+$V_O$ puede superar los \qty{5}{\volt} del ADC & Resistencia en serie y diodo \\ \addlinespace
+\qty{330}{\ohm} de cada segmento a tierra & Una resistencia en serie por segmento \\ \addlinespace
+Dos sensores vecinos apagan la dirección & Programar esas ocho combinaciones \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Limitaciones y trabajo futuro}
+Los resultados numéricos provienen de cálculos y simulaciones con modelos funcionales. Del montaje se sabe qué parte funcionó, pero no se registraron mediciones. En particular:
+\begin{itemize}
+\item \textbf{Conversor:} la falta de cruce por cero es una explicación coherente con la hoja de datos y la simulación, no una causa comprobada en el circuito.
+\item \textbf{Viento:} la escala corresponde a la velocidad de las copas. Sin calibración no puede afirmarse una exactitud frente al viento real.
+\item \textbf{Sensores:} no se modelaron ni se midió su señal. Tampoco se pudieron leer las referencias de los dos integrados de entrada.
+\item \textbf{Memorias de velocidad:} se desconoce si las montadas contienen los archivos finales.
+\item \textbf{Dirección:} con ocho sensores, la resolución es de \ang{45}.
+\end{itemize}
+El siguiente paso es probar el LM2907 aislado, con un generador de señal centrada en cero y la corriente de la fuente limitada, y comparar su salida con la Tabla~\ref{tab:vel}. Después se añadirían el acoplo y el sensor, luego el ADC y las memorias, y por último se mediría la lectura frente a un anemómetro de referencia.
+
+\section{Conclusiones}
+Se diseñó y montó un anemómetro con veleta sin microcontrolador, en el que seis memorias sustituyen a la lógica de cálculo y decodificación. La mitad de dirección funcionó en el montaje, y el contenido de sus memorias se comprobó en las 256 combinaciones de los sensores. La mitad de velocidad no llegó a funcionar porque no se logró poner en marcha el LM2907.
+
+El análisis ofrece una explicación: la versión de ocho terminales necesita una señal que cruce por cero y la prevista, de 0 a \qty{5}{\volt}, no lo hace. Dos componentes pasivos bastan para que la simulación dé la tensión prevista. Aun con el conversor en marcha, con los valores de los archivos la lectura habría sido un \qty{21}{\percent} menor que la supuesta, con saltos de \qty{1}{\metre\per\second} y sin poder bajar con rapidez; cada uno de estos errores tiene una corrección sencilla. La lección principal es de método: conviene comprobar cada etapa por separado, con las condiciones de entrada de su hoja de datos, antes de unirlas.
+
+\begin{thebibliography}{99}
+\bibitem{enunciado} E. Rivera Alvarado, «Proyecto 3: sistema de medición de velocidad y dirección de viento», EL-3217 Taller de Diseño Analógico, Tecnológico de Costa Rica.
+\bibitem{pedersen} T. F. Pedersen y J.-Å. Dahlberg, «Modelling of cup anemometry and dynamic overspeeding in average wind speed measurements», \textit{Atmospheric Measurement Techniques}, vol. 17, pp. 1441--1461, 2024. [En línea]. Disponible en: \url{https://doi.org/10.5194/amt-17-1441-2024}
+\bibitem{lm2907} Texas Instruments, «LM2907 and LM2917 frequency to voltage converter», hoja de datos SNAS555D, diciembre de 2016. [En línea]. Disponible en: \url{https://www.ti.com/lit/ds/symlink/lm2907-n.pdf}
+\bibitem{adc0801} Texas Instruments, «ADC080x 8-bit, $\mu$P-compatible, analog-to-digital converters», hoja de datos SNOSBI1C, junio de 2015. [En línea]. Disponible en: \url{https://www.ti.com/lit/ds/symlink/adc0804-n.pdf}
+\bibitem{eprom} Microchip Technology, «27C256: 256K (32K x 8) CMOS EPROM», hoja de datos DS11001N, 2004. [En línea]. Disponible en: \url{https://ww1.microchip.com/downloads/en/devicedoc/11001n.pdf}
+\bibitem{ngspice} «ngspice: open source SPICE simulator». [En línea]. Disponible en: \url{https://ngspice.sourceforge.io}
+\end{thebibliography}
+\end{document}
